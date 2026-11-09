@@ -1,0 +1,65 @@
+# 1. Previous Versions & References
+**/old/
+
+/lisp/과정/
+/lisp/예제파일모음/
+/lisp/설명서/
+/lisp/레퍼런스/
+/lisp/폐기/
+
+/ruby/testing/
+/ruby/예제/
+/ruby/설명서/
+/ruby/아이콘/
+
+# 2. Distribution & Promotion
+/배포/
+/홍보/
+
+# 3. CAD & Modeling
+*.dwg
+*.dxf
+*.bak
+*.skp
+*.skb
+
+# 4. Build & Temporary Files
+*.fas
+*.vlx
+__pycache__/
+*.pyc
+**/bin/
+**/obj/
+*.tmp
+*.log
+*.swp
+*.swo
+*~
+
+# 5. Large Media
+*.mp4
+*.avi
+*.mov
+*.mp3
+*.wav
+
+# 6. Python Build & Distribution
+**/build/
+**/dist/
+*.exe
+*.pkg
+*.toc
+*.pyz
+
+# 7. Archives & Sample Data
+*.zip
+*.7z
+*.rar
+*.xlsx
+*.csv
+*.pdf
+*.jpg
+*.jpeg
+
+# 8. Image Resources
+*.ico

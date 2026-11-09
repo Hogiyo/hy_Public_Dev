@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>다중장면 2D추출</title>
+    <script>
+        function selectAll() {
+            document.querySelectorAll('input[name="scene"]').forEach(cb => cb.checked = true);
+        }
+        function deselectAll() {
+            document.querySelectorAll('input[name="scene"]').forEach(cb => cb.checked = false);
+        }
+        function exportScenes() {
+            let selectedScenes = [];
+            document.querySelectorAll('input[name="scene"]:checked').forEach(cb => {
+                selectedScenes.push(cb.value);
+            });
+
+            let fileFormat = document.querySelector('input[name="extoptions"]:checked').value;
+            let prefix = document.getElementById('prefix').value;
+
+            window.sketchup.exportScenes(JSON.stringify(selectedScenes), fileFormat, prefix);
+        }
+        function loadScenes(sceneList) {
+            let container = document.getElementById("sceneContainer");
+            container.innerHTML = "";
+            sceneList.forEach(scene => {
+                let input = document.createElement("input");
+                input.type = "checkbox";
+                input.name = "scene";
+                input.value = scene;
+                input.id = "scene_" + scene;
+
+                let label = document.createElement("label");
+                label.htmlFor = input.id;
+                label.textContent = scene;
+
+                container.appendChild(input);
+                container.appendChild(label);
+                container.appendChild(document.createElement("br"));
+            });
+        }
+    </script>
+    <style>
+        input[type="checkbox"] { display: none; }
+        label {
+            display: inline-block;
+            padding: 10px 20px;
+            margin: 5px;
+            border: 2px solid #ccc;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        input[type="checkbox"]:checked + label {
+            background-color: #f92a35;
+            color: white;
+            border-color: #f92a35;
+        }
+        label:hover { background-color: #f0f0f0; }
+
+        input[type="radio"] { display: none; }
+        input[type="radio"]:checked + label {
+            background-color: #f92a35;
+            color: white;
+            border-color: #f92a35;
+        }
+    </style>
+</head>
+<body>
+    <h3>2D로 추출할 장면을 선택해주시죠:</h3>
+    <button onclick="selectAll()">모두 선택</button>
+    <button onclick="deselectAll()">모두 선택 해제</button>
+    <br />
+    <div id="sceneContainer"></div>
+
+    <h3>출력 형식을 선택하세요:</h3>
+    <input type="radio" id="jpgext" name="extoptions" value="jpg" checked />
+    <label for="jpgext">JPG</label>
+    <input type="radio" id="pngext" name="extoptions" value="png" />
+    <label for="pngext">PNG</label>
+    <input type="radio" id="bmpext" name="extoptions" value="bmp" />
+    <label for="bmpext">BMP</label>
+    <input type="radio" id="tifext" name="extoptions" value="tif" />
+    <label for="tifext">TIF</label>
+    <br />
+    <input type="radio" id="pdfext" name="extoptions" value="pdf" />
+    <label for="pdfext">PDF</label>
+    <input type="radio" id="dwgext" name="extoptions" value="dwg" />
+    <label for="dwgext">DWG</label>
+    <input type="radio" id="dxfext" name="extoptions" value="dxf" />
+    <label for="dxfext">DXF</label>
+    <input type="radio" id="epsext" name="extoptions" value="eps" />
+    <label for="epsext">EPS</label>
+
+    <h3>파일 접두사 입력:</h3>
+    <input type="text" id="prefix" value="">
+    <br />
+    <button onclick="exportScenes()">내보내기</button>
+</body>
+</html>

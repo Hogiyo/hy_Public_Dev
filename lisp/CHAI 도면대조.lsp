@@ -1,0 +1,738 @@
+;=====================================================
+;  CHAI 도면대조
+;  만든이 김호영 (@hogiyo95)
+
+;  대조할 도면을 선택합니다.
+;  두 도면의 모든 객체에 대하여
+;  삭제, 생성, 변형된 객체를 확인합니다. 
+;  삭제의 경우, 그 자리에 구름형리비전을 생성합니다.
+;  두 파일의 원점이 맞아야합니다.
+;  동적블록의 경우, 변경사항이 확인불가합니다.
+;  명령어 'CSS'를 통해 다시 선택가능합니다.
+
+;  제작: 2025.02.12
+;=====================================================
+;-----------------------------------------------------
+; 함수설정
+;-----------------------------------------------------
+;   함수01. hy_EntChangep
+(defun hy_EntChangep (datA datB tol / datnumlst num datlst i numdatA numdatB flag)
+  (setq datnumlst nil)
+  (foreach yoso datA
+    (setq num (car yoso))
+    (if (not (or (member num datnumlst) (= num -1) (= num 5) (= num 100) (= num 330) (= num 340) (= num 360)))
+      (setq datnumlst (cons num datnumlst))
+    )
+  )
+  (foreach yoso datB
+    (setq num (car yoso))
+    (if (not (or (member num datnumlst) (= num -1) (= num 5) (= num 100) (= num 330) (= num 340) (= num 360)))
+      (setq datnumlst (cons num datnumlst))
+    )
+  )
+  (setq datnumlst (reverse datnumlst))
+  (setq datlst nil)
+  (setq flag nil)
+  (setq i 0)
+  (repeat (length datnumlst)
+    (setq num (nth i datnumlst))
+    (setq numdatA nil)
+    (foreach yoso datA
+      (if (= (car yoso) num)
+        (setq numdatA (cons (cdr yoso) numdatA))
+      )
+    )
+    (setq numdatA (reverse numdatA))
+    (setq numdatB nil)
+    (foreach yoso datB
+      (if (= (car yoso) num)
+        (setq numdatB (cons (cdr yoso) numdatB))
+      )
+    )
+    (setq numdatB (reverse numdatB))
+    (if (not (BeSuitData (cadr yoso) (caddr yoso) tol))
+      (setq flag T)
+    )
+    (setq datlst (cons (list num numdatA numdatB) datlst))
+    (setq i (1+ i))
+  )
+  (setq datlst (reverse datlst))
+  (setq flag nil)
+  (foreach yoso datlst
+    (if (not (BeSuitData (cadr yoso) (caddr yoso) tol))
+      (setq flag T)
+    )
+  )
+  flag
+);함수01 defun 종료
+;-----------------------------------------------------
+;   함수02. hy_GetBlkEntlst
+(defun hy_GetBlkEntlst (blkname doc / blkentlst blk)
+  (setq blkentlst nil)
+  (setq blk (vla-item (vla-get-blocks doc) blkname))
+  (vlax-for obj blk
+    (setq blkentlst (cons (entget (vlax-vla-object->ename obj)) blkentlst))
+  )
+  (reverse blkentlst)
+);함수02 defun 종료
+;-----------------------------------------------------
+;   함수03. hy_BlkChangep
+(defun hy_BlkChangep (blkdatA blkdatB tol / handlstA handlstB datlenA datlenB 
+                      i j flag enthand memp num datA datB datlstA datlstB sign datB0 knowwhy)
+  (setq knowwhy nil)
+  (setq handlstA nil)
+  (setq handlstB nil)
+  (setq datlenA (length blkdatA))
+  (setq datlenB (length blkdatB))
+  (setq datlstA nil)
+  (setq datlstB nil)
+  (if (= datlenA datlenB) 
+    (setq flag nil)
+    (setq flag T)
+  )
+  (if (not flag)
+    (progn
+      (foreach yoso blkdatA
+        (setq enthand (cdr (assoc 5 yoso)))
+        (setq handlstA (cons enthand handlstA))
+        (setq datlstA (cons (vl-remove-if '(lambda (x) (or (= (car x) -1)
+                                                           (= (car x) 5)
+                                                           (= (car x) 100)
+                                                           (= (car x) 330)
+                                                           (= (car x) 340)
+                                                           (= (car x) 360)
+                                                       )
+                                           )
+                              yoso
+                            )
+                        datlstA
+                      )
+        )
+      )
+      (setq handlstA (reverse handlstA))
+      (setq datlstA (reverse datlstA))
+      (foreach yoso blkdatB
+        (setq enthand (cdr (assoc 5 yoso)))
+        (setq handlstB (cons enthand handlstB))
+        (setq datlstB (cons (vl-remove-if '(lambda (x) (or (= (car x) -1)
+                                                           (= (car x) 5)
+                                                           (= (car x) 100)
+                                                           (= (car x) 330)
+                                                           (= (car x) 340)
+                                                           (= (car x) 360)
+                                                       )
+                                           )
+                              yoso
+                            )
+                        datlstB
+                      )
+        )
+      )
+      (setq handlstB (reverse handlstB))
+      (setq datlstB (reverse datlstB))
+      (setq i 0)
+      (while (and (not flag) (< i datlenB))
+        (setq enthand (nth i handlstB))
+        (if (not (member enthand handlstA))
+          (progn
+            (setq datB (nth i datlstB))
+            (if (not (member datB datlstA))
+              (progn
+                (setq j 0)
+                (setq flag T)
+                (while (and flag (< j datlenA))
+                  (setq datA (nth j datlstA))
+                  (if (BeSuitCons datB datA tol) 
+                    (setq flag nil)
+                  )
+                  (setq j (1+ j))
+                )
+              )
+            )
+          )
+        )
+        (setq i (1+ i))
+      )
+      (setq i 0)
+      (while (and (not flag) (< i datlenA))
+        (setq enthand (nth i handlstA))
+        (if (setq memp (member enthand handlstB))
+          (progn
+            (setq datA (nth i datlstA))
+            (setq num (- datlenB (length memp)))
+            (setq datB (nth num datlstB))
+            (setq flag (hy_EntChangep datA datB tol))
+            (if flag 
+              (if (member datA datlstB)
+                (setq flag nil)
+                (progn
+                  (setq j 0)
+                  (setq flag T)
+                  (while (and flag (< j datlenB))
+                    (setq datB (nth j datlstB))
+                    (if (BeSuitCons datA datB tol) 
+                      (setq flag nil)
+                    )
+                    (setq j (1+ j))
+                  )
+                )
+              )
+            )
+          )
+          (progn
+            (setq datA (nth i datlstA))
+            (if (not (member datA datlstB))
+              (progn
+                (setq j 0)
+                (setq flag T)
+                (while (and flag (< j datlenB))
+                  (setq datB (nth j datlstB))
+                  (if (BeSuitCons datA datB tol) 
+                    (setq flag nil)
+                  )
+                  (setq j (1+ j))
+                )
+              )
+            )
+          )
+        )
+        (setq i (1+ i))
+      )
+    )
+  )
+  flag
+);함수03 defun 종료
+;-----------------------------------------------------
+;   함수04. GetXrefNameinDoc
+(defun GetXrefNameinDoc (doc / theblocks theList yesxref ablock)
+  (setq theblocks (vla-get-blocks doc))
+  (setq theList '())
+  (vlax-for item theblocks
+    (setq yesxref (vlax-get-property item 'isXref))
+    (if (= yesxref :vlax-true)
+      (progn
+        (setq ablock (vlax-get-property item 'Name))
+        (setq theList (append (list ablock) theList))
+      );progn
+    );if
+  );vlax-for
+  theList
+);함수04 defun 종료
+;-----------------------------------------------------
+;   함수05. FileOpenedp
+(defun FileOpenedp (file app / found)
+  (setq opendocs (vla-get-documents app))
+  (setq found nil)
+  (vlax-for doc opendocs
+    (if (= (strcase (vla-get-fullname doc)) (strcase file))
+      (setq found doc)
+    )
+  )
+  found
+);함수05 defun 종료
+;-----------------------------------------------------
+;   함수06. GetRevConslst
+(defun GetRevConslst (ptld ptru / lv rv dv uv dx dy dist conslst xv yv vtx)
+  (setq lv (min (car ptld) (car ptru)))
+  (setq rv (max (car ptld) (car ptru)))
+  (setq dv (min (cadr ptld) (cadr ptru)))
+  (setq uv (max (cadr ptld) (cadr ptru)))
+  (setq dx (/ (- rv lv) (float 5)))
+  (setq dy (/ (- uv dv) (float 5)))
+  (setq dist (min dx dy))
+  (setq lv (- lv (/ dist 2.0)))
+  (setq rv (+ rv (/ dist 2.0)))
+  (setq dv (- dv (/ dist 2.0)))
+  (setq uv (+ uv (/ dist 2.0)))
+  (setq conslst nil)
+  (setq yv uv)
+  (while (> yv dv)
+    (setq vtx (list lv yv))
+    (setq conslst (cons (cons 10 vtx) conslst))
+    (setq conslst (cons (cons 40 0.0) conslst))
+    (setq conslst (cons (cons 41 0.0) conslst))
+    (setq conslst (cons (cons 42 0.520567) conslst))
+    (setq yv (- yv dist))
+  )
+  (setq xv lv)
+  (while (< xv rv)
+    (setq vtx (list xv dv))
+    (setq conslst (cons (cons 10 vtx) conslst))
+    (setq conslst (cons (cons 40 0.0) conslst))
+    (setq conslst (cons (cons 41 0.0) conslst))
+    (setq conslst (cons (cons 42 0.520567) conslst))
+    (setq xv (+ xv dist))
+  )
+  (setq yv dv)
+  (while (< yv uv)
+    (setq vtx (list rv yv))
+    (setq conslst (cons (cons 10 vtx) conslst))
+    (setq conslst (cons (cons 40 0.0) conslst))
+    (setq conslst (cons (cons 41 0.0) conslst))
+    (setq conslst (cons (cons 42 0.520567) conslst))
+    (setq yv (+ yv dist))
+  )
+  (setq xv rv)
+  (while (> xv lv)
+    (setq vtx (list xv uv))
+    (setq conslst (cons (cons 10 vtx) conslst))
+    (setq conslst (cons (cons 40 0.0) conslst))
+    (setq conslst (cons (cons 41 0.0) conslst))
+    (setq conslst (cons (cons 42 0.520567) conslst))
+    (setq xv (- xv dist))
+  )
+  (reverse conslst)
+);함수06 defun 종료
+;-----------------------------------------------------
+;   함수07. BeSuitData
+(defun BeSuitData (datA datB tol / flag i yosA yosB err)
+  (cond 
+    ((and (not datA) (not datB)) T)
+    ((or (not datA) (not datB)) nil)
+    ((and (listp datA) (listp datB)) 
+     (if (= (length datA) (length datB))
+       (progn
+         (setq flag T)
+         (setq i 0)
+         (while (and flag (< i (length datA)))
+           (setq yosA (nth i datA))
+           (setq yosB (nth i datB))
+           (setq flag (BeSuitData yosA yosB tol))
+           (setq i (1+ i))
+         )
+         flag
+       )
+       nil
+    ))
+    ((and (numberp datA) (numberp datB)) (equal datA datB tol))
+    (T (= datA datB))
+  )
+);함수07 defun 종료
+;-----------------------------------------------------
+;   함수08. BeSuitCons
+(defun BeSuitCons (datA datB tol / lenA lenB i flag yosA yosB)
+  (setq lenA (length datA))
+  (setq lenB (length datB))
+  (if (= lenA lenB) 
+    (progn
+      (setq i 0)
+      (setq flag T)
+      (while (and flag (< i lenA))
+        (setq yosA (nth i datA))
+        (setq yosB (nth i datB))
+        (if (= (car yosA) (car yosB))
+          (if (not (and (= 2 (car yosA)) 
+                        (wcmatch (cdr yosA) "*[*]*") 
+                        (wcmatch (cdr yosB) "*[*]*")
+                   )
+              )
+            (setq flag (BeSuitData (cdr yosA) (cdr yosB) tol))
+          )
+          (setq flag nil)
+        )
+        (setq i (1+ i))
+      )
+      flag
+    )
+    nil
+  )
+);함수08 defun 종료
+;-----------------------------------------------------
+; CHAI 메인명령어설정
+;-----------------------------------------------------
+(defun c:CHAI (/ cmd clay vlalay claylck tol hlentlst *error* file app vrs dbx err ms i j flag
+               refdoc reflst reflen refblklst refblknamelst refblklen blkname 
+               nowdoc nowlst nowhandlst nowlen xreflst nowblklst nowblknamelst nestblknamelst 
+               delnumlst newnumlst chnumlst nowhand memp refnum nownum ent ss blkchlst 
+               oldkw kw option delss ptld ptru revlst)
+  (princ "\n도면대조 명령접수 완료!")
+  (setq cmd (getvar "CMDECHO"))
+  (setq clay (getvar "CLAYER"))
+  (setq claylck nil)
+  (setq tol (/ (float 1) (expt 10 (getvar "LUPREC"))))
+  (setq delss nil)
+  (setq CHAIss nil)
+  (setq hlentlst nil)
+  (setq dbx nil)
+  
+  ; 에러대응함수 설정
+  (defun *error* (msg)
+    (or (wcmatch (strcase msg) "*BREAK,*CANCEL*,*EXIT*")
+      (princ (strcat "\n**에-러: " msg " **"))
+    )
+    (if (and dbx (not refdoc))
+      (vlax-release-object dbx)
+    )
+    (if hlentlst
+      (foreach yoso hlentlst
+        (redraw ent 4)
+      )
+    )
+    (if delss (command-s "ERASE" delss ""))
+    (if claylck
+      (vla-put-lock (vla-item vlaLAY clay) :vlax-true)
+    )
+    (setvar "CMDECHO" 0)
+    (command-s "UNDO" "E")
+    (setvar "CMDECHO" cmd)
+    (princ)
+  )
+  (setvar "CMDECHO" 0)
+  (command "UNDO" "BE")
+  
+  (vl-load-com)
+  (alert "저장 후에 대조작업을 진행할 것을 권해드립니다.\n캐드가 멈춰버릴지도?")
+  (setq file (getfiled "대조할 도면파일을 선택해주세요" (getvar 'dwgprefix) "dwg" 16))
+  
+  (if (or (not file) (not (findfile file)))
+    (progn
+      (princ "\n[오류] 파일이 선택되지 않았거나 존재하지 않습니다.")
+      (exit)
+    )
+  )
+  (setq app (vlax-get-acad-object))
+  
+  (if (setq refdoc (FileOpenedp file app))
+    (setq dbx refdoc)
+    (progn
+      (setq vrs (atoi (substr (getvar "ACADVER") 1 2)))
+      (setq dbx
+        (vl-catch-all-apply 'vla-getinterfaceobject
+          (list app
+            (if (< vrs 16)
+              "ObjectDBX.AxDbDocument"
+              (strcat "ObjectDBX.AxDbDocument." (itoa vrs))
+            )
+          )
+        )
+      )
+      (if (not dbx)
+        (progn
+          (princ "\n[오류] ObjectDBX 객체를 생성할 수 없습니다!")
+          (exit)
+        )
+      )
+      (if (setq err (vl-catch-all-apply 'vla-open (list dbx file :vlax-true)))
+        (progn
+          (princ (strcat "\n[오류] 도면을 열 수 없습니다: " (vl-catch-all-error-message err)))
+          (vlax-release-object dbx)
+          (setq dbx nil)
+          (exit)
+        )
+      )
+    )
+  )
+
+  (setq ms (vla-get-modelspace dbx))
+  (if (not ms)
+    (progn
+      (princ "\n[오류] 모델 공간을 가져올 수 없습니다!")
+      (if (not refdoc) (vlax-release-object dbx))
+      (setq dbx nil)
+      (exit)
+    )
+  )
+
+  ;; 모든 객체 순회하며 entget 정보 저장
+  (setq reflst nil)
+  (vlax-for obj ms
+    (setq reflst (cons (entget (vlax-vla-object->ename obj)) reflst))
+  )
+  (setq reflst (reverse reflst))
+  (setq reflen (length reflst))
+  (setq xreflst (GetXrefNameinDoc dbx))
+  (setq refblklst nil)
+  (setq refblknamelst nil)
+  (vlax-for blk (vla-get-blocks dbx)
+    (setq blkname (vla-get-name blk))
+    (if (not (or (wcmatch blkname "*[*]*")
+                 (member blkname refblknamelst)
+                 (member blkname xreflst)
+             )
+        )
+      (progn
+        (setq refblknamelst (cons blkname refblknamelst))
+        (setq refblklst (cons (hy_GetBlkEntlst blkname dbx) refblklst))
+      )
+    )
+  )
+  (setq refblklst (reverse refblklst))
+  (setq refblknamelst (reverse refblknamelst))
+  (setq refblklen (length refblklst))
+  (setq reflst (mapcar '(lambda (x) (vl-remove-if '(lambda (y) (or (= (car y) -1)
+                                                                   (= (car y) 5)
+                                                                   (= (car y) 330)
+                                                                   (= (car y) 340)
+                                                                   (= (car y) 360)
+                                                               )
+                                                   )
+                                      x
+                                    )
+                        )
+                 reflst
+               )
+  )
+  (if (not refdoc) (vlax-release-object dbx))
+  (setq dbx nil)
+  
+  (setq nowdoc (vla-get-activedocument app))
+  (setq ms (vla-get-modelspace nowdoc))
+  (vlax-for obj ms
+    (setq nowlst (cons (entget (vlax-vla-object->ename obj)) nowlst))
+  )
+  (setq nowlst (reverse nowlst))
+  (setq nowlen (length nowlst))
+  (setq nowhandlst (mapcar '(lambda (x) (cdr (assoc 5 x))) nowlst))
+  (setq nowlst (mapcar '(lambda (x) (vl-remove-if '(lambda (y) (or (= (car y) -1)
+                                                                   (= (car y) 5)
+                                                                   (= (car y) 330)
+                                                                   (= (car y) 340)
+                                                                   (= (car y) 360)
+                                                               )
+                                                   )
+                                      x
+                                    )
+                        )
+                 nowlst
+               )
+  )
+  (setq nowblknamelst nil)
+  (setq xreflst (GetXrefNameinDoc nowdoc))
+  (setq nowblklst nil)
+  (setq nowblknamelst nil)
+  (vlax-for blk (vla-get-blocks nowdoc)
+    (setq blkname (vla-get-name blk))
+    (if (not (or (wcmatch blkname "*[*]*")
+                 (member blkname nowblknamelst)
+                 (member blkname xreflst)
+             )
+        )
+      (progn
+        (setq nowblknamelst (cons blkname nowblknamelst))
+        (setq nowblklst (cons (hy_GetBlkEntlst blkname nowdoc) nowblklst))
+      )
+    )
+  )
+  (setq nowblklst (reverse nowblklst))
+  (setq nowblknamelst (reverse nowblknamelst))
+  
+  (setq delnumlst nil)
+  (setq newnumlst nil)
+  (setq blkchnumlst nil)
+  (setq i 0)
+  (repeat reflen
+    (setq refdat (nth i reflst))
+    (if (not (member refdat nowlst))
+      (progn 
+        (setq j 0)
+        (setq flag nil)
+        (while (and (not flag) (< j nowlen))
+          (setq nowdat (nth j nowlst))
+          (if (BeSuitCons refdat nowdat tol)
+            (setq flag T)
+          )
+          (setq j (1+ j))
+        )
+        (if (not flag)
+          (setq delnumlst (cons i delnumlst))
+        )
+      )
+    )
+    (setq i (1+ i))
+  )
+  (setq i 0)
+  (repeat nowlen
+    (setq nowdat (nth i nowlst))
+    (if (not (member nowdat reflst))
+      (progn 
+        (setq j 0)
+        (setq flag nil)
+        (while (and (not flag) (< j reflen))
+          (setq refdat (nth j reflst))
+          (if (BeSuitCons nowdat refdat tol)
+            (setq flag T)
+          )
+          (setq j (1+ j))
+        )
+        (if (not flag) 
+          (setq newnumlst (cons i newnumlst))
+        )
+      )
+    )
+    (setq i (1+ i))
+  )
+  (setq i 0)
+  (repeat (length nowblknamelst)
+    (setq blkname (nth i nowblknamelst))
+    (setq nowdat (nth i nowblklst))
+    (setq memp (member blkname refblknamelst))
+    (if memp 
+      (progn
+        (setq refnum (- refblklen (length memp)))
+        (setq refdat (nth refnum refblklst))
+        (if (hy_BlkChangep nowdat refdat tol)
+          (setq blkchnumlst (cons i blkchnumlst))
+        )
+      )
+    )
+    (setq i (1+ i))
+  )
+  (foreach yoso newnumlst
+    (setq nowhand (nth yoso nowhandlst))
+    (setq ent (handent nowhand))
+    (setq hlentlst (cons ent hlentlst))
+    (redraw ent 3)
+  )
+
+  (setq nestblknamelst nil)
+  (foreach yoso blkchnumlst
+    (setq blkname (nth yoso nowblknamelst))
+    (setq ss (ssget "X" (list (cons 0 "INSERT") (cons 2 blkname) (cons 410 "Model"))))
+    (if ss 
+      (progn
+        (setq ent (ssname ss 0))
+        (redraw ent 3)
+        (setq blkchlst (cons ent blkchlst))
+        (setq hlentlst (cons ent hlentlst))
+      )
+      (setq nestblknamelst (cons blkname nestblknamelst))
+    )
+  )
+  (setq nestblknamelst (reverse nestblknamelst))
+  (princ (strcat "\n현재도면에서 삭제된 객체: " (itoa (length delnumlst)) "개"))
+  (princ (strcat "\n현재도면에서 생성 또는 변형된 객체: " (itoa (length newnumlst)) "개"))
+  (princ (strcat "\n현재도면에서 변형된 블록정의: " (itoa (length blkchnumlst)) "개"))
+  (if (not CHAIint) 
+    (setq CHAIint 2)
+  )
+  (cond
+    ((= CHAIint 1) (setq oldkw "D"))
+    ((= CHAIint 2) (setq oldkw "C"))
+    ((= CHAIint 3) (setq oldkw "A"))
+  )
+  (while (/= kw "")
+    (setq option (strcat "\n어떤객체에 표시할까요? [전체(A)/삭제된객체(D)/생성및변형(C)]: <" oldkw ">"))
+    (setq kw (strcase (getstring option)))
+    (cond
+      ((= kw "D") 
+       (progn
+         (setq CHAIint 1)
+         (setq kw "")
+      ))
+      ((= kw "C") 
+       (progn
+         (setq CHAIint 2)
+         (setq kw "")
+      ))
+      ((= kw "A") 
+       (progn
+         (setq CHAIint 3)
+         (setq kw "")
+      ))
+    )
+    (cond
+      ((= CHAIint 1) (setq oldkw "D"))
+      ((= CHAIint 2) (setq oldkw "C"))
+      ((= CHAIint 3) (setq oldkw "A"))
+    )
+  )
+  (setq CHAIss (ssadd))
+  (if (> (logand 1 CHAIint) 0)
+    (progn
+      (setq vlaLAY (vla-get-Layers nowdoc))
+      (if (= (vla-get-lock (vla-item vlaLAY clay)) :vlax-true)
+        (progn
+          (setq claylck T)
+          (vla-put-lock (vla-item vlaLAY clay) :vlax-false)
+        )
+        (setq claylck nil)
+      )
+      (setq delss (ssadd))
+      (setq i 0)
+      (repeat (length delnumlst)
+        (setq refnum (nth i delnumlst))
+        (setq refdat (nth refnum reflst))
+        (setq refdat (subst (cons 8 clay) (assoc 8 refdat) refdat))
+        (if (entmake refdat)
+          (progn
+            (setq ent (entlast))
+            (ssadd ent delss)
+            (vla-GetBoundingBox (vlax-ename->vla-object ent) 'ptld 'ptru)
+            (setq ptld (vlax-safearray->list ptld))
+            (setq ptru (vlax-safearray->list ptru))
+            (if (and ptld ptru)
+              (progn
+                (setq revlst (GetRevConslst ptld ptru))
+                (if (entmake (vl-list* (cons 0 "LWPOLYLINE")
+                                       (cons 100 "AcDbEntity")
+                                       (cons 100 "AcDbPolyline")
+                                       (cons 90 (length revlst))
+                                       (cons 70 1)
+                                       revlst
+                             )
+                    )
+                  (ssadd (entlast) CHAIss)
+                )
+              )
+            )
+          )
+        )
+        (setq i (1+ i))
+      )
+      (command "ERASE" delss "")
+      (setq delss nil)
+    )
+  )
+  (if (> (logand 2 CHAIint) 0)
+    (progn
+      (setq i 0)
+      (repeat (length newnumlst)
+        (setq nownum (nth i newnumlst))
+        (setq nowhand (nth nownum nowhandlst))
+        (setq ent (handent nowhand))
+        (ssadd ent CHAIss)
+        (setq i (1+ i))
+      )
+      (setq i 0)
+      (repeat (length blkchlst)
+        (setq ent (nth i blkchlst))
+        (ssadd ent CHAIss)
+        (setq i (1+ i))
+      )
+      (if nestblknamelst
+        (progn
+          (princ "\n블록정의 ")
+          (setq i 0)
+          (repeat (length nestblknamelst)
+            (if (> i 0) (princ ", \"") (princ "\""))
+            (princ (nth i nestblknamelst))
+            (princ "\"")
+            (setq i (1+ i))
+          )
+          (princ "도 변경되었으나 선택되지 않았습니다.")
+        )
+      )
+    )
+  )
+  (foreach yoso hlentlst
+    (redraw ent 4)
+  )
+  (if claylck
+    (vla-put-lock (vla-item vlaLAY clay) :vlax-true)
+  )
+  (command "UNDO" "E")
+  (setvar "CMDECHO" cmd)
+  (setq CHAIss (cadr (sssetfirst nil CHAIss)))
+  (princ)
+)
+;-----------------------------------------------------
+; CSS 메인명령어설정
+;-----------------------------------------------------
+(defun c:CSS (/)
+  (if CHAIss
+    (setq CHAIss (cadr (sssetfirst nil CHAIss)))
+    (princ "\n명령어 \"CHAI\"를 통해 선택된 객체가 없습니다.")
+  )
+)
+
+(princ)
