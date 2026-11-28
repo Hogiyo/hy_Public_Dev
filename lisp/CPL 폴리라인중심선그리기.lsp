@@ -11,6 +11,14 @@
 ;  제작: 2024.05.01
 ;=====================================================
 
+;-----------------------------------------------------
+; 보조함수. hy_Det2d
+(defun hy_Det2d (vec1 vec2)
+  (- (* (car vec1) (cadr vec2)) 
+     (* (car vec2) (cadr vec1))
+  )
+)
+
 ; 작동과정 (명령창 "CPL" 입력)
     ; 과정01. 사용자로부터 두 폴리선 확보
     ; 과정02. 두 폴리선의 2D정점리스트 확보
@@ -28,11 +36,8 @@
 ;-----------------------------------------------------
 ;   함수01. SaigapCheck 범위 내의 숫자인지 확인
 (defun SaigapCheck (target bnd1 bnd2)
-  (if (or 
-        (and (> target bnd1) (< target bnd2)) 
-        (and (< target bnd1) (> target bnd2))
-      )
-  T
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
   )
 );함수01 defun 종료
 ;-----------------------------------------------------
@@ -170,96 +175,31 @@
 );함수06 defun 종료
 ;----------------------------------------------------- 
 ;   함수07. L2LInterCheck 선분과 선분의 교차여부 확인
-(defun L2LInterCheck (p1 p2 pp pn / case12 gyo VtxCK 
-                      x1 y1 x2 y2 xp yp xn yn 
-                      giul12 sang12 giulpn sangpn xi yi)
-  (setq gyo nil)
-  (setq VtxCk nil)
-  (setq x1 (car p1))
-  (setq y1 (cadr p1))
-  (setq x2 (car p2))
-  (setq y2 (cadr p2))
-  (setq xp (car pp))
-  (setq yp (cadr pp))
-  (setq xn (car pn))
-  (setq yn (cadr pn))
+(defun L2LInterCheck (pnt1 pnt2 pntprv pntnxt / x1 y1 x2 y2 xp yp xn yn 
+                      vec12 vecpn det12p det12n detpn1 detpn2)
+  (setq x1 (car pnt1))
+  (setq y1 (cadr pnt1))
+  (setq x2 (car pnt2))
+  (setq y2 (cadr pnt2))
+  (setq xp (car pntprv))
+  (setq yp (cadr pntprv))
+  (setq xn (car pntnxt))
+  (setq yn (cadr pntnxt))
+  (setq vec12 (list (- x2 x1) (- y2 y1)))
+  (setq vecpn (list (- xn xp) (- yn yp)))
+  (setq det12p (hy_Det2d vec12 (list (- xp x1) (- yp y1))))
+  (setq det12n (hy_Det2d vec12 (list (- xn x1) (- yn y1))))
+  (setq detpn1 (hy_Det2d vecpn (list (- x1 xp) (- y1 yp))))
+  (setq detpn2 (hy_Det2d vecpn (list (- x2 xp) (- y2 yp))))
   (cond
-    ((= x1 x2) (cond     
-      ((= xp xn) (if (= x1 xp) (setq gyo T)))
-      ((= yp yn)
-       (if (SaigapCheck x1 xp xn)
-         (if (SaigapCheck yp y1 y2) (setq gyo T))             
-      ))
-      (T 
-       (if (SaigapCheck x1 xp xn)
-         (progn
-           (setq giulpn (/ (- yn yp) (float (- xn xp))))
-           (setq sangpn (- yp (* giulpn xp)))
-           (setq yi (+ (* giulpn x1) sangpn))
-           (if (SaigapCheck yi y1 y2)
-             (if (SaigapCheck yi yp yn) (setq gyo T))
-           ) 
-         )           
-      ))          
+    ((and (minusp (* det12p det12n)) (minusp (* detpn1 detpn2))) T)
+    ((and (zerop det12p) (zerop det12n)) 
+     (if (> (abs (car vec12)) (abs (cadr vec12)))
+       (< (max (min x1 x2) (min xp xn)) (min (max x1 x2) (max xp xn)))
+       (< (max (min y1 y2) (min yp yn)) (min (max y1 y2) (max yp yn)))
     ))
-    ((= y1 y2) (cond
-      ((= xp xn)
-       (if (SaigapCheck y1 yp yn)
-         (if (SaigapCheck xp x1 x2) (setq gyo T))
-      ))
-      ((= yp yn) (if (= y1 yp) (setq gyo T)))
-      (T
-       (if (SaigapCheck y1 yp yn)
-         (progn
-           (setq giulpn (/ (- yn yp) (float (- xn xp))))
-           (setq sangpn (- yp (* giulpn xp)))
-           (setq xi (/ (- y1 sangpn) (float giulpn)))
-           (if (SaigapCheck xi x1 x2) 
-             (if (SaigapCheck xi xp xn) (setq gyo T))
-           )
-         )
-      ))     
-    ))
-    (T (progn
-      (setq giul12 (/ (- y2 y1) (float (- x2 x1))))
-      (setq sang12 (- y1 (* giul12 x1)))
-      (cond
-        ((= xp xn)
-         (if (SaigapCheck xp x1 x2)
-           (progn
-             (setq yi (+ (* giul12 xp) sang12))
-             (if (SaigapCheck yi yp yn)
-               (if (SaigapCheck yi y1 y2) (setq gyo T))
-             )
-           )
-        ))
-        ((= yp yn)
-         (if (SaigapCheck yp y1 y2)
-           (progn
-             (setq xi (/ (- yp sang12) (float giul12)))
-             (if (SaigapCheck xi xp xn)
-               (if (SaigapCheck xi x1 x2) (setq gyo T))
-             )                
-           )
-        ))
-        (T
-         (progn
-           (setq giulpn (/ (- yn yp) (float (- xn xp))))
-           (setq sangpn (- yp (* giulpn xp)))
-           (if (= giul12 giulpn) 
-             (if (= sang12 sangpn) (setq gyo T))
-             (progn
-               (setq xi (/ (- sangpn sang12) (float (- giul12 giulpn))))
-               (if (SaigapCheck xi xp xn)
-                 (if (SaigapCheck xi x1 x2) (setq gyo T))
-               )
-             )
-           ); if 종료
-        ))
-      ); cond 종료                         
-    ))    
+    (T nil)
   )
-  gyo
 );함수07 defun 종료
 ;----------------------------------------------------- 
 ;   함수08. L2PlInterCheck 선분과 폴리라인의 교차여부 확인

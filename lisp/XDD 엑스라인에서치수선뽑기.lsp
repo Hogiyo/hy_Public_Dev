@@ -14,11 +14,8 @@
 ;-----------------------------------------------------
 ;   함수01. SaigapCheck 범위 내의 숫자인지 확인
 (defun SaigapCheck (target bnd1 bnd2)
-  (if (or 
-        (and (> target bnd1) (< target bnd2)) 
-        (and (< target bnd1) (> target bnd2))
-      )
-  T
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
   )
 );함수01 defun 종료
 

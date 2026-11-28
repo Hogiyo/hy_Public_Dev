@@ -11,11 +11,8 @@
 ;=====================================================
 ;   함수01. SaigapCheck
 (defun SaigapCheck (target bnd1 bnd2)
-  (if (or 
-        (and (> target bnd1) (< target bnd2)) 
-        (and (< target bnd1) (> target bnd2))
-      )
-  T
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
   )
 );함수01 defun 종료
 ;-----------------------------------------------------
@@ -110,7 +107,7 @@
 (defun hy_HatchLoopEdit (loop minx maxx miny maxy / dat92 loopdatlst side flag i dat 
                          header footer newloopdatlst pnt0 newside oldstp dat72 dat10 
                          dat11 dat40 dat50 dat51 dat73 stp edp majrad minrad theta 
-                         dat10lst dat93 vtxdat new93)
+                         dat10lst dat93 vtxdat new93 newloop dat96 )
   (setq dat92 (cdr (assoc 92 loop)))
   (if (zerop (logand dat92 2))
     (progn

@@ -23,11 +23,8 @@
 ;-----------------------------------------------------
 ;   함수02. SaigapCheck
 (defun SaigapCheck (target bnd1 bnd2)
-  (if (or 
-        (and (> target bnd1) (< target bnd2)) 
-        (and (< target bnd1) (> target bnd2))
-      )
-  T
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
   )
 );함수02 defun 종료
 ;-----------------------------------------------------

@@ -18,6 +18,14 @@
 ;  제작: 2024.03.23
 ;=====================================================
 
+;-----------------------------------------------------
+; 보조함수. hy_Det2d
+(defun hy_Det2d (vec1 vec2)
+  (- (* (car vec1) (cadr vec2)) 
+     (* (car vec2) (cadr vec1))
+  )
+)
+
 ; 작동과정 (명령창 "ANGGAK" 입력)
     ; 과정01. 사용자로부터 앙각기준선 확보
     ; 과정02. 사용자로부터 앙각조건 확보
@@ -47,11 +55,8 @@
 ;-----------------------------------------------------
 ;   함수01. SaigapCheck 범위 내의 숫자인지 확인
 (defun SaigapCheck (target bnd1 bnd2)
-  (if (or 
-        (and (> target bnd1) (< target bnd2)) 
-        (and (< target bnd1) (> target bnd2))
-      )
-  T
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
   )
 );함수01 defun 종료
 ;-----------------------------------------------------
@@ -145,96 +150,31 @@
 );함수06 defun 종료
 ;----------------------------------------------------- 
 ;   함수07. L2LInterCheck 선분과 선분의 교차여부 확인
-(defun L2LInterCheck (p1 p2 pp pn / case12 gyo VtxCK 
-                      x1 y1 x2 y2 xp yp xn yn 
-                      giul12 sang12 giulpn sangpn xi yi)
-  (setq gyo nil)
-  (setq VtxCk nil)
-  (setq x1 (car p1))
-  (setq y1 (cadr p1))
-  (setq x2 (car p2))
-  (setq y2 (cadr p2))
-  (setq xp (car pp))
-  (setq yp (cadr pp))
-  (setq xn (car pn))
-  (setq yn (cadr pn))
+(defun L2LInterCheck (pnt1 pnt2 pntprv pntnxt / x1 y1 x2 y2 xp yp xn yn 
+                      vec12 vecpn det12p det12n detpn1 detpn2)
+  (setq x1 (car pnt1))
+  (setq y1 (cadr pnt1))
+  (setq x2 (car pnt2))
+  (setq y2 (cadr pnt2))
+  (setq xp (car pntprv))
+  (setq yp (cadr pntprv))
+  (setq xn (car pntnxt))
+  (setq yn (cadr pntnxt))
+  (setq vec12 (list (- x2 x1) (- y2 y1)))
+  (setq vecpn (list (- xn xp) (- yn yp)))
+  (setq det12p (hy_Det2d vec12 (list (- xp x1) (- yp y1))))
+  (setq det12n (hy_Det2d vec12 (list (- xn x1) (- yn y1))))
+  (setq detpn1 (hy_Det2d vecpn (list (- x1 xp) (- y1 yp))))
+  (setq detpn2 (hy_Det2d vecpn (list (- x2 xp) (- y2 yp))))
   (cond
-    ((= x1 x2) (cond     
-      ((= xp xn) (if (= x1 xp) (setq gyo T)))
-      ((= yp yn)
-       (if (SaigapCheck x1 xp xn)
-         (if (SaigapCheck yp y1 y2) (setq gyo T))             
-      ))
-      (T 
-       (if (SaigapCheck x1 xp xn)
-         (progn
-           (setq giulpn (/ (- yn yp) (- xn xp)))
-           (setq sangpn (- yp (* giulpn xp)))
-           (setq yi (+ (* giulpn x1) sangpn))
-           (if (SaigapCheck yi y1 y2)
-             (if (SaigapCheck yi yp yn) (setq gyo T))
-           ) 
-         )           
-      ))          
+    ((and (minusp (* det12p det12n)) (minusp (* detpn1 detpn2))) T)
+    ((and (zerop det12p) (zerop det12n)) 
+     (if (> (abs (car vec12)) (abs (cadr vec12)))
+       (< (max (min x1 x2) (min xp xn)) (min (max x1 x2) (max xp xn)))
+       (< (max (min y1 y2) (min yp yn)) (min (max y1 y2) (max yp yn)))
     ))
-    ((= y1 y2) (cond
-      ((= xp xn)
-       (if (SaigapCheck y1 yp yn)
-         (if (SaigapCheck xp x1 x2) (setq gyo T))
-      ))
-      ((= yp yn) (if (= y1 yp) (setq gyo T)))
-      (T
-       (if (SaigapCheck y1 yp yn)
-         (progn
-           (setq giulpn (/ (- yn yp) (- xn xp)))
-           (setq sangpn (- yp (* giulpn xp)))
-           (setq xi (/ (- y1 sangpn) giulpn))
-           (if (SaigapCheck xi x1 x2) 
-             (if (SaigapCheck xi xp xn) (setq gyo T))
-           )
-         )
-      ))     
-    ))
-    (T (progn
-      (setq giul12 (/ (- y2 y1) (- x2 x1)))
-      (setq sang12 (- y1 (* giul12 x1)))
-      (cond
-        ((= xp xn)
-         (if (SaigapCheck xp x1 x2)
-           (progn
-             (setq yi (+ (* giul12 xp) sang12))
-             (if (SaigapCheck yi yp yn)
-               (if (SaigapCheck yi y1 y2) (setq gyo T))
-             )
-           )
-        ))
-        ((= yp yn)
-         (if (SaigapCheck yp y1 y2)
-           (progn
-             (setq xi (/ (- yp sang12) giul12))
-             (if (SaigapCheck xi xp xn)
-               (if (SaigapCheck xi x1 x2) (setq gyo T))
-             )                
-           )
-        ))
-        (T
-         (progn
-           (setq giulpn (/ (- yn yp) (- xn xp)))
-           (setq sangpn (- yp (* giulpn xp)))
-           (if (= giul12 giulpn) 
-             (if (= sang12 sangpn) (setq gyo T))
-             (progn
-               (setq xi (/ (- sangpn sang12) (- giul12 giulpn)))
-               (if (SaigapCheck xi xp xn)
-                 (if (SaigapCheck xi x1 x2) (setq gyo T))
-               )
-             )
-           ); if 종료
-        ))
-      ); cond 종료                         
-    ))    
+    (T nil)
   )
-  gyo
 );함수07 defun 종료
 ;-----------------------------------------------------
 ;   함수08. GetBulgefromLLR 두 선분과 반지름값을 통해 벌지값또는 교차점획득
@@ -259,43 +199,40 @@
 );함수08 defun 종료
 ;-----------------------------------------------------
 ;   함수09. ClosedPLWise 닫힌 폴리라인의 방향확인
-(defun ClosedPLWise (VtxLst / p1 p2 i cal ang2 ang1 ang0 cha)
-  (setq p2 (car VtxLst))
-  (setq i 0)
-  (setq cal 0)
+(defun hy_CounterClockwisep (vtxlst / vtx1 vtx2 sigmacha ang2 ang1 cha)
+  (setq vtx2 (car vtxlst))
+  (setq sigmacha 0)
   (setq ang2 nil)
-  (repeat (1- (length VtxLst))
-    (setq i (1+ i))
-    (setq p1 p2)
-    (setq p2 (nth i VtxLst))  
+  (foreach yoso (cdr vtxlst)
+    (setq vtx1 vtx2)
+    (setq vtx2 yoso)
     (if ang2
       (progn
         (setq ang1 ang2)
-        (setq ang2 (angle p1 p2))
+        (setq ang2 (angle vtx1 vtx2))
         (if (> ang2 pi) (setq ang2 (- ang2 (* 2 pi))))
         (setq cha (- ang2 ang1))
         (if (> cha pi) (setq cha (- cha (* 2 pi))))
         (if (< cha (- pi)) (setq cha (+ cha (* 2 pi))))
-        (setq cal (+ cal cha))
+        (setq sigmacha (+ sigmacha cha))
       )
       (progn
-        (setq ang2 (angle p1 p2))
+        (setq ang2 (angle vtx1 vtx2))
         (if (> ang2 pi) (setq ang2 (- ang2 (* 2 pi))))
-        (setq ang0 ang2)
       )
     )
   )
-  (setq p1 p2)
-  (setq p2 (car VtxLst))
+  (setq vtx1 vtx2)
+  (setq vtx2 (car vtxlst))
   (setq ang1 ang2)
-  (setq ang2 (angle p1 p2))
+  (setq ang2 (angle vtx1 vtx2))
   (if (> ang2 pi) (setq ang2 (- ang2 (* 2 pi))))
   (setq cha (- ang2 ang1))
   (if (> cha pi) (setq cha (- cha (* 2 pi))))
   (if (< cha (- pi)) (setq cha (+ cha (* 2 pi))))
-  (setq cal (+ cal cha))
-  (if (>= cal 0) (princ "\n  <<반시계방향>>\n") (princ "\n  <<시계방향>>\n"))
-  (if (>= cal 0) T nil);반시계T, 시계nil
+  (setq sigmacha (+ sigmacha cha))
+  (if (>= sigmacha 0) (princ "\n  <<반시계방향>>\n") (princ "\n  <<시계방향>>\n"))
+  (if (>= sigmacha 0) T nil);반시계T, 시계nil
 );함수09 defun 종료
 ;-----------------------------------------------------
 ;   함수10. lib:IsPtInView 주어진 점이 현재 화면에 보이는지 판단
@@ -333,17 +270,14 @@
 );함수11 defun 종료
 ;-----------------------------------------------------
 ;   함수12. lib:Zoom2Lst 주어진 점 리스트를 포함하는 영역으로 화면을 줌
-(defun lib:Zoom2Lst (vlist / bl tr Lst OS)
+(defun lib:Zoom2Lst (vlist / bl tr Lst)
   (setq Lst (lib:pt_extents vlist)
         bl (car Lst) 
         tr (cadr Lst)
   )
   (if (not (and (lib:IsPtInView bl) (lib:IsPtInView tr)))
-    (progn  
-      (setq OS (getvar "OSMODE"))
-      (setvar "OSMODE" 0)
+    (progn
       (command "_.Zoom" "_Window" (trans bl 0 1)(trans tr 0 1) "_.Zoom" "0.95x")
-      (setvar "OSMODE" OS)
       T
     ) 
     NIL
@@ -362,8 +296,9 @@
     (mapcar '(lambda (x) (vla-put-Visible x :vlax-true)) hiden)
     (if (and tmp_blk (not (vlax-erased-p tmp_blk))(vlax-write-enabled-p tmp_blk))
       (vla-Erase tmp_blk))
-    (if osm (setvar "OSMODE" osm))
+    (setvar "OSMODE" 0)
     (if zch (command-s "_.ZOOM" "C" zpt zh))
+    (if osm (setvar "OSMODE" osm))
     (foreach x loc (vla-put-lock x :vlax-true))
   )
 
@@ -421,11 +356,11 @@
   )
   (setq zpt (getvar "VIEWCTR"))
   (setq zh (getvar "VIEWSIZE"))
+  (setvar "OSMODE" 0)
   (setq zch (lib:Zoom2Lst (list MinPt MaxPt)))
   (setq sset (ssget "_C" MinPt MaxPt))
   (if sset 
     (progn 
-      (setvar "OSMODE" 0)
       (setq hiden (mapcar 'vlax-ename->vla-object (vl-remove-if 'listp (mapcar 'cadr (ssnamex sset))))
             hiden (vl-remove tmp_blk hiden))
       (mapcar '(lambda(x)(vla-put-Visible x :vlax-false)) hiden)
@@ -476,9 +411,9 @@
                                  )
                        )
   )
-  (setvar "OSMODE" osm)
   (vlax-release-object adoc)
   (if zch (command "_.ZOOM" "C" zpt zh))
+  (setvar "OSMODE" osm)
   (princ)
 );함수13 defun 종료
 
@@ -563,7 +498,7 @@
   ;       2) 앙각의 방향 확보
   (if EntCl
     (progn
-      (if (ClosedPLWise VtxLst)
+      (if (hy_CounterClockwisep VtxLst)
         (setq VtxLst (reverse VtxLst))
       )
       (setq kind "방사형앙각선")

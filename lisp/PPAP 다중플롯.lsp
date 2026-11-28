@@ -13,6 +13,139 @@
 
 ;  제작일: 2025.06.02
 ;=====================================================
+
+;-----------------------------------------------------
+; 보조함수. BackslashDouble
+(defun BackslashDouble (blabla / ulaula pos)
+  (setq ulaula "")
+  (while (setq pos (vl-string-search "\\" blabla))
+    (if (> pos 0) 
+      (progn
+        (setq ulaula (strcat ulaula (substr blabla 1 pos) "\\\\"))
+        (setq blabla (substr blabla (+ 2 pos)))
+      )
+      (progn
+        (setq ulaula (strcat ulaula "\\\\"))
+        (setq blabla (substr blabla 2))
+      )
+    )
+  )
+  (strcat ulaula blabla)
+)
+
+;-----------------------------------------------------
+; 보조함수. SeperateCSVstr
+(defun SeperateCSVstr (blabla / lst stst ulaula)
+  (setq lst nil)
+  (setq stst (vl-string-search "," blabla))
+  (while stst
+    (setq ulaula (substr blabla 1 stst))
+    (setq lst (cons ulaula lst))
+    (setq blabla (substr blabla (+ stst 2)))
+    (setq stst (vl-string-search "," blabla))
+  )
+  (setq lst (cons blabla lst))
+  (reverse lst)
+)
+
+;-----------------------------------------------------
+; 보조함수. hy_GetCSVdata
+(defun hy_GetCSVdata (csv / fn csvlst flag hlst1 hlst2 hstr str i)
+  (setq fn (open csv "R"))
+  (if fn 
+    (progn
+      (setq csvlst nil)
+      (setq flag nil)
+      (setq hlst2 nil)
+      (while (setq hstr (read-line fn))
+        (setq hlst1 (SeperateCSVstr hstr))
+        (setq i 0)
+        (repeat (length hlst1)
+          (setq str (nth i hlst1))
+          (if (= "" str)
+            (if flag 
+              (if (zerop i) 
+                (setq flag (strcat flag "\n"))
+                (setq flag (strcat flag ","))
+              )
+              (setq hlst2 (cons str hlst2))
+            )
+            (if flag 
+              (if (= "\"" (substr str (strlen str)))
+                (progn
+                  (if (zerop i)
+                    (setq flag (strcat flag "\n" (substr str 1 (1- (strlen str)))))
+                    (setq flag (strcat flag "," (substr str 1 (1- (strlen str)))))
+                  )
+                  (setq hlst2 (cons flag hlst2))
+                  (setq flag nil)
+                )
+                (if (zerop i)
+                  (setq flag (strcat flag "\n" str))
+                  (setq flag (strcat flag "," str))
+                )
+              )
+              (if (= "\"" (substr str 1 1))
+                (setq flag (substr str 2))
+                (setq hlst2 (cons str hlst2))
+              )
+            )
+          )
+          (setq i (1+ i))
+        )
+        (if (not flag) 
+          (progn
+            (setq csvlst (cons (reverse hlst2) csvlst))
+            (setq hlst2 nil)
+          )
+        )
+      )
+      (if flag 
+        (progn
+          (setq hlst2 (cons flag hlst2))
+          (setq csvlst (cons (reverse hlst2) csvlst))
+        )
+      )
+      (close fn)
+      (reverse csvlst)
+    )
+    nil
+  )
+)
+
+;-----------------------------------------------------
+; 보조함수. hy_rtos
+(defun hy_rtos (num jari / i baenum fixnum numstr flag)
+  (setq flag nil)
+  (setq fixnum (fix num))
+  (if (= num fixnum)
+    (setq numstr (itoa fixnum))
+    (if (zerop jari)
+      (setq numstr (rtos num 2 jari))
+      (progn
+        (setq i 0)
+        (while (not flag)
+          (setq i (1+ i))
+          (setq baenum (* num (expt 10 i)))
+          (setq fixnum (fix baenum))
+          (if (= baenum fixnum)
+            (progn
+              (setq flag T)
+              (setq numstr (rtos num 2 i))
+            )
+            (if (>= i jari)
+              (progn
+                (setq flag T)
+                (setq numstr (rtos num 2 jari))
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+  numstr
+)
 ;-----------------------------------------------------
 ; 함수설정
 ;-----------------------------------------------------

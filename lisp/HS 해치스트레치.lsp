@@ -11,11 +11,8 @@
 ;=====================================================
 ;   함수01. SaigapCheck
 (defun SaigapCheck (target bnd1 bnd2)
-  (if (or 
-        (and (> target bnd1) (< target bnd2)) 
-        (and (< target bnd1) (> target bnd2))
-      )
-  T
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
   )
 );함수01 defun 종료
 ;-----------------------------------------------------
@@ -64,17 +61,14 @@
 );함수04 defun 종료
 ;-----------------------------------------------------
 ;   함수05. lib:Zoom2Lst
-(defun lib:Zoom2Lst (vlist / bl tr Lst OS)
+(defun lib:Zoom2Lst (vlist / bl tr Lst)
   (setq Lst (lib:pt_extents vlist)
         bl (car Lst) 
         tr (cadr Lst)
   )
   (if (not (and (lib:IsPtInView bl) (lib:IsPtInView tr)))
-    (progn  
-      (setq OS (getvar "OSMODE"))
-      (setvar "OSMODE" 0)
+    (progn
       (command "_.Zoom" "_Window" (trans bl 0 1)(trans tr 0 1) "_.Zoom" "0.95x")
-      (setvar "OSMODE" OS)
       T
     ) 
     NIL

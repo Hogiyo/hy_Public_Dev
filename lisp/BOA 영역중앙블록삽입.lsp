@@ -87,11 +87,10 @@
 ;-----------------------------------------------------
 ;   함수02. BeSuitPnt
 (defun BeSuitPnt (pnt1 pnt2 tol)
-  (< (sqrt (+ (expt (- (car pnt2) (car pnt1)) 2) 
-              (expt (- (cadr pnt2) (cadr pnt1)) 2)
-           )
-     ) 
-     tol
+  (< (+ (expt (- (car pnt2) (car pnt1)) 2) 
+        (expt (- (cadr pnt2) (cadr pnt1)) 2)
+     )
+     (* tol tol)
   )
 );함수02 defun 종료
 ;-----------------------------------------------------

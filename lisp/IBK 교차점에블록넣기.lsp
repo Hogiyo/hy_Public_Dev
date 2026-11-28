@@ -16,11 +16,8 @@
 ;-----------------------------------------------------
 ;   함수01. SaigapCheck 범위 내의 숫자인지 확인
 (defun SaigapCheck (target bnd1 bnd2)
-  (if (or 
-        (and (> target bnd1) (< target bnd2)) 
-        (and (< target bnd1) (> target bnd2))
-      )
-  T
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
   )
 );함수01 defun 종료
 ;-----------------------------------------------------
@@ -37,11 +34,10 @@
 ;----------------------------------------------------- 
 ;   함수03. BeSuitPnt
 (defun BeSuitPnt (pnt1 pnt2 tol)
-  (< (sqrt (+ (expt (- (car pnt2) (car pnt1)) 2) 
-              (expt (- (cadr pnt2) (cadr pnt1)) 2)
-           )
-     ) 
-     tol
+  (< (+ (expt (- (car pnt2) (car pnt1)) 2) 
+        (expt (- (cadr pnt2) (cadr pnt1)) 2)
+     )
+     (* tol tol)
   )
 );함수03 defun 종료
 ;-----------------------------------------------------
@@ -80,17 +76,14 @@
 );함수05 defun 종료
 ;-----------------------------------------------------
 ;   함수06. lib:Zoom2Lst 주어진 점 리스트를 포함하는 영역으로 화면을 줌
-(defun lib:Zoom2Lst (vlist / bl tr Lst OS)
+(defun lib:Zoom2Lst (vlist / bl tr Lst)
   (setq Lst (lib:pt_extents vlist)
         bl (car Lst) 
         tr (cadr Lst)
   )
   (if (not (and (lib:IsPtInView bl) (lib:IsPtInView tr)))
-    (progn  
-      (setq OS (getvar "OSMODE"))
-      (setvar "OSMODE" 0)
+    (progn
       (command "_.Zoom" "_Window" (trans bl 0 1)(trans tr 0 1) "_.Zoom" "0.95x")
-      (setvar "OSMODE" OS)
       T
     ) 
     NIL
@@ -302,7 +295,6 @@
       (princ (strcat "\n**에-러: " msg " **"))
     )
     (setvar "COPYMODE" cpm)
-    (setvar "OSMODE" osm)
     (setvar "BLIPMODE" blm)
     (setvar "QAFLAGS" qaf)
     (if blk
@@ -317,9 +309,11 @@
         (vla-put-lock (vla-item vlaLAY yoso) :vlax-true)
       )
     )
+    (setvar "OSMODE" 0)
     (if zch 
       (command-s "_.ZOOM" "C" zpt zh)
     )
+    (setvar "OSMODE" osm)
     (command-s "undo" "e")
     (setvar "CMDECHO" cmd)
     (princ)
@@ -403,6 +397,7 @@
       (setq translst (TransVtxlst vtxlst 0 1))
       (setq zpt (getvar "VIEWCTR"))
       (setq zh (getvar "VIEWSIZE"))
+      (setvar "OSMODE" 0)
       (setq zch (lib:Zoom2Lst translst))
       (if linclp
         (setq preintpss (ssget "CP" translst))

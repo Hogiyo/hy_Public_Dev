@@ -130,7 +130,7 @@
 ;-----------------------------------------------------
 ; UB 메인명령어설정
 ;-----------------------------------------------------
-(defun c:UB (/ press UBBss cmd *error* GetNameUnique i j ent kind xreflst 
+(defun c:UB (/ press UBBss cmd *error* hy_GetNameUnique i j ent kind xreflst 
               count namelst1 namelst2 entdat name newname pos vlaent 
               app doc dbx vrs effname prp)
   (setq cmd (getvar "CMDECHO"))
@@ -151,7 +151,7 @@
     (princ)
   ); 에러대응 함수설정
   
-	(defun GetNameUnique (str / ret)
+	(defun hy_GetNameUnique (str / ret)
 	  (while 
      (tblsearch "BLOCK" (setq ret (strcat str "-" (vl-filename-base (vl-filename-mktemp "")))))
     )
@@ -206,7 +206,7 @@
               (setq newname (nth pos namelst2))
             )
             (progn
-              (setq newname (GetNameUnique effname))
+              (setq newname (hy_GetNameUnique effname))
               (setq namelst1 (cons effname namelst1))
               (setq namelst2 (cons newname namelst2))
               (hy_CopyBlockDefinition effname newname doc dbx T)
@@ -231,7 +231,7 @@
               (setq newname (nth pos namelst2))
             )
             (progn
-              (setq newname (GetNameUnique name))
+              (setq newname (hy_GetNameUnique name))
               (setq namelst1 (cons name namelst1))
               (setq namelst2 (cons newname namelst2))
               (hy_CopyBlockDefinition name newname doc dbx nil)
@@ -255,7 +255,7 @@
 ;-----------------------------------------------------
 ; UBB 메인명령어설정
 ;-----------------------------------------------------
-(defun c:UBB (/ press UBss cmd *error* GetNameUnique i ent kind xreflst namelst1 namelst2
+(defun c:UBB (/ press UBss cmd *error* hy_GetNameUnique i ent kind xreflst namelst1 namelst2
               blkopenplst entdat name newname pos vlaent app doc dbx vrs effname prp
               count nestblknamelst nestdat nestname newnestname blkname balert blkss blkchangep)
   
@@ -277,7 +277,7 @@
     (princ)
   ); 에러대응 함수설정
   
-	(defun GetNameUnique (str / ret)
+	(defun hy_GetNameUnique (str / ret)
 	  (while 
      (tblsearch "BLOCK" (setq ret (strcat str "-" (vl-filename-base (vl-filename-mktemp "")))))
     )
@@ -329,7 +329,7 @@
           (setq effname (vlax-get-property vlaent (if (vlax-property-available-p vlaent 'effectivename) 'effectivename 'name)))
           (if (not (member effname namelst1))
             (progn
-              (setq newname (GetNameUnique effname))
+              (setq newname (hy_GetNameUnique effname))
               (setq namelst1 (cons effname namelst1))
               (setq namelst2 (cons newname namelst2))
               (hy_CopyBlockDefinition effname newname doc dbx T)
@@ -343,7 +343,7 @@
                     (setq nestname (car nestdat))
                     (if (not (member nestname namelst1))
                       (progn
-                        (setq newnestname (GetNameUnique nestname))
+                        (setq newnestname (hy_GetNameUnique nestname))
                         (setq namelst1 (cons nestname namelst1))
                         (setq namelst2 (cons newnestname namelst2))
                         (hy_CopyBlockDefinition nestname newnestname doc dbx (cadr nestdat))
@@ -361,7 +361,7 @@
         )
         (if (not (member name namelst1))
           (progn
-            (setq newname (GetNameUnique name))
+            (setq newname (hy_GetNameUnique name))
             (setq namelst1 (cons name namelst1))
             (setq namelst2 (cons newname namelst2))
             (hy_CopyBlockDefinition name newname doc dbx nil)
@@ -375,7 +375,7 @@
                   (setq nestname (car nestdat))
                   (if (not (member nestname namelst1))
                     (progn
-                      (setq newnestname (GetNameUnique nestname))
+                      (setq newnestname (hy_GetNameUnique nestname))
                       (setq namelst1 (cons nestname namelst1))
                       (setq namelst2 (cons newnestname namelst2))
                       (hy_CopyBlockDefinition nestname newnestname doc dbx (cadr nestdat))

@@ -10,6 +10,14 @@
 ;  제작: 2024.03.29
 ;=====================================================
 
+;-----------------------------------------------------
+; 보조함수. SaigapCheck
+(defun SaigapCheck (target bnd1 bnd2)
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
+  )
+)
+
 ; 함수 ArrangeTxtSpaceY
 (defun ArrTxtSpaceY (lstw50 txtsp inja / newlst i txtlst pnt Xbase txtdat)
   (setq newlst nil)
