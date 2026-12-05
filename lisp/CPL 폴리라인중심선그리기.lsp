@@ -646,7 +646,6 @@
       (setq pathidxinja 1)
     )
   )
-  ; 상대측 원본 경로를 자기측 tick, 상대측 tick 순으로 정렬
   (setq remopppathlst (vl-sort remopppathlst '(lambda (a b) (setq ticka (+ (nth ownidxpos a) (nth ownwgtpos a)))
                                                             (setq tickb (+ (nth ownidxpos b) (nth ownwgtpos b)))
                                                             (if (= ticka tickb)
@@ -658,13 +657,11 @@
                                               )
                       )
   )
-  ; 1차병합: 원본 자기측 경로와 교차 검사 및 자기측 tick별 그룹 구성
   (setq grplst nil)
   (setq oppremrempathlst nil)
   (while remopppathlst
     (setq pendopppath (car remopppathlst))
     (setq pendowntick (+ (nth ownidxpos pendopppath) (nth ownwgtpos pendopppath)))
-    ; 현재 자기측 tick보다 앞선 원본 자기측 경로를 그룹으로 수록
     (while (and remownpathlst
                 (< (nth ownidxpos (car remownpathlst)) pendowntick)
            )
@@ -672,7 +669,6 @@
       (setq grplst (cons (list (nth ownidxpos nowownpath) nowownpath) grplst))
       (setq remownpathlst (cdr remownpathlst))
     )
-    ; 동일 자기측 tick의 원본 자기측 경로 확보
     (setq nowownpath nil)
     (setq nowopptick nil)
     (setq nowgrp nil)
@@ -686,7 +682,6 @@
         (setq remownpathlst (cdr remownpathlst))
       )
     )
-    ; 동일 자기측 tick의 상대측 경로 검사 및 그룹 편입
     (while (and remopppathlst
                 (= (+ (nth ownidxpos (car remopppathlst)) (nth ownwgtpos (car remopppathlst))) pendowntick)
            )
@@ -697,7 +692,6 @@
           (setq pendpntGap (nth 4 pendopppath))
           (setq pendpntEul (nth 5 pendopppath))
           (setq gyop nil)
-          ; 공통 버킷의 원본 자기측 경로 식별자 수집 및 중복 제거
           (setq pathidxlst nil)
           (foreach bktidx (nth 7 pendopppath)
             (setq pathidxarr (vlax-variant-value (vlax-safearray-get-element bktpatharrarr bktidx)))
@@ -708,7 +702,6 @@
             )
           )
           (setq pathidxlst (vl-sort pathidxlst '<))
-          ; 원본 자기측 경로와 교차·중첩 검사
           (while (and pathidxlst (not gyop))
             (setq pathidx (car pathidxlst))
             (setq chkpntGap (list (vlax-safearray-get-element pathdatarr pathidx 0)
@@ -734,15 +727,13 @@
       (setq grplst (cons (cons pendowntick (reverse nowgrp)) grplst))
     )
   )
-  ; 나머지 원본 자기측 경로를 그룹으로 수록
   (foreach yoso remownpathlst
     (setq grplst (cons (list (nth ownidxpos yoso) yoso) grplst))
   )
   (setq remownpathlst nil)
   (setq grplst (reverse grplst))
   (setq oppremrempathlst (reverse oppremrempathlst))
-
-  ; 2차병합: 그룹별 연결 후보 생성
+  
   (setq uniqhubop T)
   (setq grphubopairlst nil)
   (setq remownvtxlst ownvtxlst)
@@ -762,7 +753,6 @@
         (setq ownpnt (nth ownpntpos (car nowgrp)))
         (setq angstt nil)
         (setq angend nil)
-        ; 길이 0인 경로가 있으면 상대측 tick 순서로 후보 구성
         (if (not (vl-some '(lambda (x) (zerop (nth 6 x))) nowgrp))
           (progn
             (setq i (fix owntick))
@@ -797,7 +787,6 @@
             )
           )
         )
-        ; 각 경로의 각도·상대측 tick·원래 순번을 정렬키로 확보
         (setq angpathreclst nil)
         (setq i 0)
         (foreach path nowgrp
@@ -819,7 +808,6 @@
         )
         (if (and angend (> angend 0.0))
           (progn
-            ; 이전 자기측 방향에서 다음 자기측 방향으로 양쪽 영역을 각각 순회
             (setq header nil)
             (setq footer nil)
             (foreach yoso angpathreclst
@@ -835,7 +823,6 @@
             )
           )
           (progn
-            ; 개방 단부와 길이 0 경로 포함 그룹은 정순·역순 후보 구성
             (setq grp (mapcar '(lambda (x) (nth 3 x)) angpathreclst))
             (setq grphubolst (list grp (reverse grp)))
           )
@@ -857,7 +844,6 @@
     )
     (progn
       (setq cheotowntick (caar grplst))
-      ; 자기측 폐합은 단일 후보 그룹이 있으면 그 그룹부터 계산
       (if ownclosedp
         (progn
           (setq header nil)
@@ -871,7 +857,6 @@
           )
         )
       )
-      ; 복수 후보가 있을 때만 후보별 내부거리 계산
       (setq newgrphubopairlst nil)
       (foreach grppair grphubopairlst
         (setq grphuboreclst nil)
@@ -891,8 +876,6 @@
         (setq newgrphubopairlst (cons (cons (car grppair) (reverse grphuboreclst)) newgrphubopairlst))
       )
       (setq grphubopairlst (reverse newgrphubopairlst))
-      ; 후보자료에 이전 그룹의 후보별 연결비용 목록 추가
-      ; (경로목록 첫상대점 끝상대점 내부거리합 이전후보별연결거리목록)
       (setq prvgrppair nil)
       (if ownclosedp
         (setq prvgrppair (last grphubopairlst))
@@ -912,7 +895,6 @@
         (setq prvgrppair grppair)
       )
       (setq grphubopairlst (reverse newgrphubopairlst))
-      ; 좌표자료와 분리한 평가자료를 누적비용 비교함수에 전달
       (setq huboreclstlst nil)
       (foreach grppair grphubopairlst
         (setq huboreclst nil)
@@ -924,7 +906,6 @@
       (setq bestrec (hy_GetBestConnect (reverse huboreclstlst) ownclosedp))
       (setq leastsigmadist (car bestrec))
       (setq remhuboidxlst (cadr bestrec))
-      ; 함수가 반환한 후보번호로 그룹 구성
       (setq newgrplst nil)
       (foreach grppair grphubopairlst
         (setq huborec (nth (car remhuboidxlst) (cdr grppair)))
@@ -932,7 +913,6 @@
         (setq remhuboidxlst (cdr remhuboidxlst))
       )
       (setq newgrplst (reverse newgrplst))
-      ; 계산 시작점을 옮겼으면 원래 자기측 tick 시작점으로 복원
       (setq header nil)
       (setq footer newgrplst)
       (while (/= (caar footer) cheotowntick)
@@ -1476,12 +1456,12 @@
   ; 과정07. 명령이행 고지 및 하이라이트 제거
   (redraw entGap 4)
   (redraw entEul 4)
+  (setq CPLss (cadr (sssetfirst nil CPLss)))
   (setvar "OSMODE" osm)
   (setvar "BLIPMODE" blm)
   (setvar "DYNMODE" dym)
   (command "UNDO" "E")
   (setvar "CMDECHO" cmd)
-  (setq CPLss (cadr (sssetfirst nil CPLss)))
   (princ "\n따라단! 폴리라인 중심선그리기 완료")
   (princ)
 ); defun 종료

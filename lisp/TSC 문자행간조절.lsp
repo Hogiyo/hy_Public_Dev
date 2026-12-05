@@ -11,14 +11,17 @@
 ;=====================================================
 
 ;-----------------------------------------------------
-; 보조함수. SaigapCheck
+; 함수설정
+;-----------------------------------------------------
+;   함수01. SaigapCheck
 (defun SaigapCheck (target bnd1 bnd2)
   (or (< bnd1 target bnd2)
       (> bnd1 target bnd2)
   )
-)
+);함수01 defun 종료
 
-; 함수 ArrangeTxtSpaceY
+;-----------------------------------------------------
+;   함수02. ArrTxtSpaceY
 (defun ArrTxtSpaceY (lstw50 txtsp inja / newlst i txtlst pnt Xbase txtdat)
   (setq newlst nil)
   (setq i 0)
@@ -60,9 +63,9 @@
     )
     (setq i (1+ i))
   )
-)
+);함수02 defun 종료
 ;-----------------------------------------------------
-; 함수 ArrangeTxtSpaceX
+;   함수03. ArrTxtSpaceX
 (defun ArrTxtSpaceX (lstw50 txtsp inja / newlst i txtlst pnt Ybase txtdat)
   (setq newlst nil)
   (setq i 0)
@@ -102,9 +105,9 @@
     )
     (setq i (1+ i))
   )
-)
+);함수03 defun 종료
 ;-----------------------------------------------------
-; 함수 ArrangeTxtSpaceAng
+;   함수04. ArrTxtSpaceAng
 (defun ArrTxtSpaceAng (lstw50 txtsp inja / ang giulgi sangsu 
                        txtlst newlst pnt delta persang gyoX gyoY)
   (setq newlst nil)
@@ -179,7 +182,7 @@
     )
     (setq i (1+ i))
   )
-)
+);함수04 defun 종료
 ;-----------------------------------------------------
 ; TSC 명령어설정
 ;-----------------------------------------------------

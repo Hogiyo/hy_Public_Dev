@@ -15,7 +15,9 @@
 ;=====================================================
 
 ;-----------------------------------------------------
-; 보조함수. BackslashDouble
+; 함수설정
+;-----------------------------------------------------
+;   함수01. BackslashDouble
 (defun BackslashDouble (blabla / ulaula pos)
   (setq ulaula "")
   (while (setq pos (vl-string-search "\\" blabla))
@@ -31,10 +33,10 @@
     )
   )
   (strcat ulaula blabla)
-)
+);함수01 defun 종료
 
 ;-----------------------------------------------------
-; 보조함수. SeperateCSVstr
+;   함수02. SeperateCSVstr
 (defun SeperateCSVstr (blabla / lst stst ulaula)
   (setq lst nil)
   (setq stst (vl-string-search "," blabla))
@@ -46,10 +48,10 @@
   )
   (setq lst (cons blabla lst))
   (reverse lst)
-)
+);함수02 defun 종료
 
 ;-----------------------------------------------------
-; 보조함수. hy_GetCSVdata
+;   함수03. hy_GetCSVdata
 (defun hy_GetCSVdata (csv / fn csvlst flag hlst1 hlst2 hstr str i)
   (setq fn (open csv "R"))
   (if fn 
@@ -111,10 +113,10 @@
     )
     nil
   )
-)
+);함수03 defun 종료
 
 ;-----------------------------------------------------
-; 보조함수. hy_rtos
+;   함수04. hy_rtos
 (defun hy_rtos (num jari / i baenum fixnum numstr flag)
   (setq flag nil)
   (setq fixnum (fix num))
@@ -145,11 +147,9 @@
     )
   )
   numstr
-)
+);함수04 defun 종료
 ;-----------------------------------------------------
-; 함수설정
-;-----------------------------------------------------
-; 함수01. PPAP_Main_SelMod
+; 함수05. PPAP_Main_SelMod
 (defun PPAP_Main_SelMod (copynum orgdist specialp / tollst scltol arrtol delaytime pto lts
                          oldPPAP addition dmp pdfbndp reversep fitp ltsfixp dgdatlst plotoption 
                          folder jeopdu ltsrate dglst printer ptype paper ctb trp ext filter 
@@ -252,9 +252,9 @@
     )
   )
   T
-);함수01 defun 종료
+);함수05 defun 종료
 ;-----------------------------------------------------
-; 함수02. PPAP_Main_FolMod
+; 함수06. PPAP_Main_FolMod
 (defun PPAP_Main_FolMod (copynum orgdist specialp / tollst scltol arrtol delaytime 
                          oldPPAP addition pdfbndp reversep plotoption ptype ext
                          dpfix nowfile filelst specialpstr orgdiststr delaytimestr 
@@ -332,9 +332,9 @@
   (princ "\n다중파일 다중플롯 스크립트 작성완료")
   (command "_SCRIPT" scrfile)
   T
-);함수02 defun 종료
+);함수06 defun 종료
 ;-----------------------------------------------------
-; 함수03. PPAP_Main_SelBat
+; 함수07. PPAP_Main_SelBat
 (defun PPAP_Main_SelBat (copynum orgdist specialp / tollst scltol arrtol delaytime pto lts
                          oldPPAP addition dmp pdfbndp reversep fitp dgdatlst plotoption 
                          folder jeopdu dglst printer ptype paper ctb trp ext batlst bndpdf)
@@ -399,9 +399,9 @@
     )
   )
   T
-);함수03 defun 종료
+);함수07 defun 종료
 ;-----------------------------------------------------
-; 함수04. PPAP_Main_FolBat
+; 함수08. PPAP_Main_FolBat
 (defun PPAP_Main_FolBat (copynum orgdist specialp / tollst scltol arrtol delaytime 
                          oldPPAP addition pdfbndp reversep plotoption ptype ext 
                          dpfix nowfile filelst specialpstr orgdiststr delaytimestr 
@@ -476,7 +476,7 @@
   (princ "\n다중파일 다중플롯 스크립트 작성완료")
   (command "_SCRIPT" scrfile)
   T
-);함수04 defun 종료
+);함수08 defun 종료
 ;-----------------------------------------------------
 ; PPAP 메인명령어설정
 ;-----------------------------------------------------

@@ -2685,6 +2685,10 @@
   )
 
   ; 원본 경계의 폐합 여부를 검사하기 전에 공차 설정.
+  (setvar "CMDECHO" 0)
+  (setvar "OSMODE" 0)
+  (setvar "BLIPMODE" 0)
+  (setvar "DYNMODE" 3)
   (cond
     ((not oldUNP) (setq oldUNP (list 0.01 "Y")))
     ((not (listp oldUNP)) (setq oldUNP (list oldUNP "Y")))
@@ -2703,168 +2707,174 @@
   (setq oldUNP (list tol delkwd))
 
   ; 기준 경계를 먼저 선택하고 두 번째 경계 선택.
-  (setq plss (ssadd))
-  (setq i 0)
+  (setq ent1 nil)
+  (setq ent2 nil)
   (setq flag nil)
-  (while (and (< i 2) (not flag))
-    (setq ent
-      (car (entsel
-        (if (zerop i)
-          "\n첫 번째 경계(기준 폴리선)를 선택해주세요! "
-          "\n두 번째 경계를 선택해주세요! "
-        )
-      ))
-    )
-    (if ent
-      (progn
-        (setq entdat (entget ent))
-        (if (= (cdr (assoc 0 entdat)) "LWPOLYLINE")
-          (setq vtxlst (GetPolyVtx entdat))
-        )
+  (while (not flag)
+    (setq plss (ssadd))
+    (setq i 0)
+    (setq flag nil)
+    (while (and (< i 2) (not flag))
+      (setq ent
+        (car (entsel
+          (if (zerop i)
+            "\n첫 번째 경계(기준 폴리선)를 선택해주세요! "
+            "\n두 번째 경계를 선택해주세요! "
+          )
+        ))
       )
-    )
-    (cond
-      ((not ent) (setq flag T))
-      ((/= (cdr (assoc 0 entdat)) "LWPOLYLINE")
-       (princ "\n닫힌 폴리선을 선택해주세요!"))
-      ((and (zerop (logand (cdr (assoc 70 entdat)) 1))
-            (not (BeSuitPnt (car vtxlst) (last vtxlst) tol))
-       )
-       (princ "\n선택한 폴리선이 닫혀 있지 않습니다."))
-      ((vl-some '(lambda (x) (and (= (car x) 42) (not (zerop (cdr x))))) entdat)
-       (princ "\n직선 구간으로 구성된 폴리선을 선택해주세요!"))
-      ((not (zerop (logand 4 (cdr (assoc 70 (tblsearch "LAYER" (cdr (assoc 8 entdat))))))))
-       (princ "\n잠긴 레이어에 있는 폴리선은 선택할 수 없습니다."))
-      (T
-       (progn
-         (if (zerop i)
-           (progn
-             (setq ent1 ent)
-             (setq vtxlst1 vtxlst)
-             (redraw ent1 3)
-           )
-           (progn
-             (setq ent2 ent)
-             (setq vtxlst2 vtxlst)
-           )
-         )
-         (ssadd ent plss)
-         (setq i (1+ i))
-       ))
-    )
-  )
-
-  (if (and ent1 ent2)
-    (progn
-      (setvar "CMDECHO" 0)
-      (command "_.UNDO" "_Begin")
-      (setq undop T)
-      (setvar "OSMODE" 0)
-      (setvar "BLIPMODE" 0)
-      (setvar "DYNMODE" 3)
-      ; 먼저 선택한 원본의 속성 획득.
-      (setq entdat (entget ent1))
-      (setq dat08 (assoc 8 entdat))
-      (setq dat62 (assoc 62 entdat))
-      (if (not dat62) (setq dat62 (cons 62 256)))
-      (setq dat420 (assoc 420 entdat))
-      (setq dat06 (assoc 6 entdat))
-      (if (not dat06) (setq dat06 (cons 6 "BYLAYER")))
-      (setq dat48 (assoc 48 entdat))
-      (if (not dat48) (setq dat48 (cons 48 1.0)))
-      (setq dat370 (assoc 370 entdat))
-      (if (not dat370) (setq dat370 (cons 370 -1)))
-      (setq dat430 (assoc 430 entdat))
-      (setq dat440 (assoc 440 entdat))
-      (setq dat38 (assoc 38 entdat))
-      (setq dat39 (assoc 39 entdat))
-      (setq dat43 (assoc 43 entdat))
-      (setq dat70 (assoc 70 entdat))
-      (if dat70
+      (if ent
         (progn
-          (setq plflag (- (cdr dat70) (logand (cdr dat70) 1)))
-          (setq dat70 (cons 70 (+ 1 plflag)))
-        )
-        (setq dat70 (cons 70 1))
-      )
-
-      (setq vlaLAY (vla-get-Layers doc))
-      (if (= (vla-get-lock (vla-item vlaLAY clay)) :vlax-true)
-        (progn
-          (setq claylck T)
-          (vla-put-lock (vla-item vlaLAY clay) :vlax-false)
-        )
-      )
-
-      (if (BeSuitPnt (car vtxlst1) (last vtxlst1) tol)
-        (setq vtxlst1 (cdr vtxlst1))
-      )
-      (if (BeSuitPnt (car vtxlst2) (last vtxlst2) tol)
-        (setq vtxlst2 (cdr vtxlst2))
-      )
-      (setq ccwp (hy_CounterClockwisep vtxlst1))
-      (setq vtxlst1 (CleanVtxwithTol vtxlst1 tol T))
-      (setq vtxlst2 (CleanVtxwithTol vtxlst2 tol T))
-      (if (or (< (length vtxlst1) 3) (< (length vtxlst2) 3))
-        (progn
-          (princ "\n정점 정리 후 원본 경계의 정점이 세 개보다 적습니다.")
-          (exit)
-        )
-      )
-      (if ccwp (setq vtxlst1 (reverse vtxlst1)))
-      (if (hy_CounterClockwisep vtxlst2) (setq vtxlst2 (reverse vtxlst2)))
-
-      ; 첫 번째 경계와 두 번째 경계의 합집합 작성.
-      (setq unionbndlst (hy_UnionVtxLst vtxlst1 vtxlst2 T tol))
-
-      (foreach yoso unionbndlst
-        (if (BeSuitPnt (car yoso) (last yoso) tol)
-          (setq yoso (cdr yoso))
-        )
-        (if (not (eq (hy_CounterClockwisep yoso) ccwp))
-          (setq yoso (reverse yoso))
-        )
-        (setq emcons
-          (vl-list* (cons 0 "LWPOLYLINE")
-                    (cons 100 "AcDbEntity")
-                    (cons 100 "AcDbPolyline")
-                    dat08 dat62 dat420 dat06 dat48 dat370 dat430 dat440
-                    (cons 90 (length yoso))
-                    dat38 dat39 dat43 dat70
-                    (mapcar '(lambda (x) (cons 10 x)) yoso)
+          (setq entdat (entget ent))
+          (if (= (cdr (assoc 0 entdat)) "LWPOLYLINE")
+            (setq vtxlst (GetPolyVtx entdat))
           )
         )
-        (setq emcons (vl-remove nil emcons))
-        (if (not (entmake emcons))
+      )
+      (cond
+        ((not ent) (setq flag T))
+        ((/= (cdr (assoc 0 entdat)) "LWPOLYLINE")
+         (princ "\n닫힌 폴리선을 선택해주세요!"))
+        ((and (zerop (logand (cdr (assoc 70 entdat)) 1))
+              (not (BeSuitPnt (car vtxlst) (last vtxlst) tol))
+         )
+         (princ "\n선택한 폴리선이 닫혀 있지 않습니다."))
+        ((vl-some '(lambda (x) (and (= (car x) 42) (not (zerop (cdr x))))) entdat)
+         (princ "\n직선 구간으로 구성된 폴리선을 선택해주세요!"))
+        ((not (zerop (logand 4 (cdr (assoc 70 (tblsearch "LAYER" (cdr (assoc 8 entdat))))))))
+         (princ "\n잠긴 레이어에 있는 폴리선은 선택할 수 없습니다."))
+        (T
+         (progn
+           (if (zerop i)
+             (progn
+               (setq ent1 ent)
+               (setq vtxlst1 vtxlst)
+               (redraw ent1 3)
+             )
+             (progn
+               (setq ent2 ent)
+               (setq vtxlst2 vtxlst)
+             )
+           )
+           (ssadd ent plss)
+           (setq i (1+ i))
+         ))
+      )
+    )
+
+    (if (and ent1 ent2)
+      (progn
+        (command "_.UNDO" "_Begin")
+        (setq undop T)
+        ; 먼저 선택한 원본의 속성 획득.
+        (setq entdat (entget ent1))
+        (setq dat08 (assoc 8 entdat))
+        (setq dat62 (assoc 62 entdat))
+        (if (not dat62) (setq dat62 (cons 62 256)))
+        (setq dat420 (assoc 420 entdat))
+        (setq dat06 (assoc 6 entdat))
+        (if (not dat06) (setq dat06 (cons 6 "BYLAYER")))
+        (setq dat48 (assoc 48 entdat))
+        (if (not dat48) (setq dat48 (cons 48 1.0)))
+        (setq dat370 (assoc 370 entdat))
+        (if (not dat370) (setq dat370 (cons 370 -1)))
+        (setq dat430 (assoc 430 entdat))
+        (setq dat440 (assoc 440 entdat))
+        (setq dat38 (assoc 38 entdat))
+        (setq dat39 (assoc 39 entdat))
+        (setq dat43 (assoc 43 entdat))
+        (setq dat70 (assoc 70 entdat))
+        (if dat70
           (progn
-            (princ "\n결과 폴리선 생성에 실패하여 원본 폴리선을 유지합니다.")
+            (setq plflag (- (cdr dat70) (logand (cdr dat70) 1)))
+            (setq dat70 (cons 70 (+ 1 plflag)))
+          )
+          (setq dat70 (cons 70 1))
+        )
+
+        (setq vlaLAY (vla-get-Layers doc))
+        (if (= (vla-get-lock (vla-item vlaLAY clay)) :vlax-true)
+          (progn
+            (setq claylck T)
+            (vla-put-lock (vla-item vlaLAY clay) :vlax-false)
+          )
+        )
+
+        (if (BeSuitPnt (car vtxlst1) (last vtxlst1) tol)
+          (setq vtxlst1 (cdr vtxlst1))
+        )
+        (if (BeSuitPnt (car vtxlst2) (last vtxlst2) tol)
+          (setq vtxlst2 (cdr vtxlst2))
+        )
+        (setq ccwp (hy_CounterClockwisep vtxlst1))
+        (setq vtxlst1 (CleanVtxwithTol vtxlst1 tol T))
+        (setq vtxlst2 (CleanVtxwithTol vtxlst2 tol T))
+        (if (or (< (length vtxlst1) 3) (< (length vtxlst2) 3))
+          (progn
+            (princ "\n정점 정리 후 원본 경계의 정점이 세 개보다 적습니다.")
             (exit)
           )
         )
-        (ssadd (entlast) UNPss)
-      )
-      (if (and ent1 (entget ent1)) (redraw ent1 4))
-      (if (= delkwd "Y")
-        (command "_.ERASE" plss "")
-      )
-      (if claylck
-        (progn
-          (vla-put-lock (vla-item vlaLAY clay) :vlax-true)
-          (setq claylck nil)
+        (if ccwp (setq vtxlst1 (reverse vtxlst1)))
+        (if (hy_CounterClockwisep vtxlst2) (setq vtxlst2 (reverse vtxlst2)))
+
+        ; 첫 번째 경계와 두 번째 경계의 합집합 작성.
+        (setq unionbndlst (hy_UnionVtxLst vtxlst1 vtxlst2 T tol))
+
+        (foreach yoso unionbndlst
+          (if (BeSuitPnt (car yoso) (last yoso) tol)
+            (setq yoso (cdr yoso))
+          )
+          (if (not (eq (hy_CounterClockwisep yoso) ccwp))
+            (setq yoso (reverse yoso))
+          )
+          (setq emcons
+            (vl-list* (cons 0 "LWPOLYLINE")
+                      (cons 100 "AcDbEntity")
+                      (cons 100 "AcDbPolyline")
+                      dat08 dat62 dat420 dat06 dat48 dat370 dat430 dat440
+                      (cons 90 (length yoso))
+                      dat38 dat39 dat43 dat70
+                      (mapcar '(lambda (x) (cons 10 x)) yoso)
+            )
+          )
+          (setq emcons (vl-remove nil emcons))
+          (if (not (entmake emcons))
+            (progn
+              (princ "\n결과 폴리선 생성에 실패하여 원본 폴리선을 유지합니다.")
+              (exit)
+            )
+          )
+          (ssadd (entlast) UNPss)
         )
+        (if (and ent1 (entget ent1)) (redraw ent1 4))
+        (if (= delkwd "Y")
+          (command "_.ERASE" plss "")
+        )
+        (if claylck
+          (progn
+            (vla-put-lock (vla-item vlaLAY clay) :vlax-true)
+            (setq claylck nil)
+          )
+        )
+        (setq UNPss (cadr (sssetfirst nil UNPss)))
+        (if (not unionbndlst)
+          (princ "\n합집합 결과가 없습니다.")
+        )
+        (setq flag nil)
+        (if undop (command "_.UNDO" "_End"))
+        (setq undop nil)
       )
-      (setq UNPss (cadr (sssetfirst nil UNPss)))
-      (if (zerop (sslength UNPss))
-        (princ "\n합집합 결과가 없습니다.")
-      )
+      (setq flag T)
     )
+    (if (and ent1 (entget ent1)) (redraw ent1 4))
+    (setq ent nil)
+    (setq ent1 nil)
+    (setq ent2 nil)
   )
-  (if (and ent1 (entget ent1)) (redraw ent1 4))
   (setvar "OSMODE" osm)
   (setvar "BLIPMODE" blm)
   (setvar "DYNMODE" dym)
-  (if undop (command "_.UNDO" "_End"))
-  (setq undop nil)
   (setvar "CMDECHO" cmd)
   (princ)
 ); defun 종료

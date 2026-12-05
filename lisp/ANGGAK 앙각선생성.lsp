@@ -18,14 +18,6 @@
 ;  제작: 2024.03.23
 ;=====================================================
 
-;-----------------------------------------------------
-; 보조함수. hy_Det2d
-(defun hy_Det2d (vec1 vec2)
-  (- (* (car vec1) (cadr vec2)) 
-     (* (car vec2) (cadr vec1))
-  )
-)
-
 ; 작동과정 (명령창 "ANGGAK" 입력)
     ; 과정01. 사용자로부터 앙각기준선 확보
     ; 과정02. 사용자로부터 앙각조건 확보
@@ -53,19 +45,26 @@
 ;-----------------------------------------------------
 ; 함수설정
 ;-----------------------------------------------------
-;   함수01. SaigapCheck 범위 내의 숫자인지 확인
+;   함수01. hy_Det2d
+(defun hy_Det2d (vec1 vec2)
+  (- (* (car vec1) (cadr vec2)) 
+     (* (car vec2) (cadr vec1))
+  )
+);함수01 defun 종료
+;-----------------------------------------------------
+;   함수02. SaigapCheck 범위 내의 숫자인지 확인
 (defun SaigapCheck (target bnd1 bnd2)
   (or (< bnd1 target bnd2)
       (> bnd1 target bnd2)
   )
-);함수01 defun 종료
-;-----------------------------------------------------
-;   함수02. P2Pdist 점과점사이의거리 구하기
-(defun P2Pdist (x0 y0 xp yp)
-  (sqrt (+ (expt (- xp x0) 2) (expt (- yp y0) 2)))
 );함수02 defun 종료
 ;-----------------------------------------------------
-;   함수03. GetPolyVtx3D 앙각기준선의 3D정점리스트 획득
+;   함수03. P2Pdist 점과점사이의거리 구하기
+(defun P2Pdist (x0 y0 xp yp)
+  (sqrt (+ (expt (- xp x0) 2) (expt (- yp y0) 2)))
+);함수03 defun 종료
+;-----------------------------------------------------
+;   함수04. GetPolyVtx3D 앙각기준선의 3D정점리스트 획득
 (defun GetPolyVtx3D (entNm / entdat kind VLst VLarray i xv yv zv)
   (setq entdat (entget entNm))
   (setq VLst nil)
@@ -108,9 +107,9 @@
      ))
   )
   (reverse VLst)
-);함수03 defun 종료
+);함수04 defun 종료
 ;-----------------------------------------------------
-;   함수04. GetAnggakPoint 앙각사선에 따른 해당고도 앙각점획득
+;   함수05. GetAnggakPoint 앙각사선에 따른 해당고도 앙각점획득
 (defun GetAnggakPoint (Vtx hght tanalpha angVec evchk / xv yv)
   (if (= tanalpha 0)
     (progn (princ "\n앙각이 지표면과 평행합니다") (exit))
@@ -128,17 +127,17 @@
       (list xv yv 1)
     )
   )
-);함수04 defun 종료
+);함수05 defun 종료
 ;-----------------------------------------------------
-;   함수05. GetAnggakRadious 앙각사선에 따른 해당고도 앙각원의 반지름획득
+;   함수06. GetAnggakRadious 앙각사선에 따른 해당고도 앙각원의 반지름획득
 (defun GetAnggakRadious (Vtx hght tanalpha evchk / xv yv angRad)
   (if (= tanalpha 0)
     (progn (princ "\n앙각이 지표면과 평행합니다") (exit))
     (setq angRad (/ (- evchk (+ hght (caddr Vtx))) (float tanalpha)))
   )
-);함수05 defun 종료
+);함수06 defun 종료
 ;-----------------------------------------------------
-;   함수06. GetPerPntfromPLR 한 정점에서 선분에 수직되고 반지름값만큼 떨어진 점 획득
+;   함수07. GetPerPntfromPLR 한 정점에서 선분에 수직되고 반지름값만큼 떨어진 점 획득
 (defun GetPerPntfromPLR (pnt line Rad / p1 p2 Vec VecSc ppCCW ppCW)
   (setq p1 (car Line))
   (setq p2 (cadr Line))
@@ -147,9 +146,9 @@
   (setq ppCCW (list (- (car pnt) (* VecSc (cadr Vec))) (+ (cadr pnt) (* VecSc (car Vec)))))
   (setq ppCW (list (+ (car pnt) (* VecSc (cadr Vec))) (- (cadr pnt) (* VecSc (car Vec)))))
   (list ppCCW ppCW)
-);함수06 defun 종료
+);함수07 defun 종료
 ;----------------------------------------------------- 
-;   함수07. L2LInterCheck 선분과 선분의 교차여부 확인
+;   함수08. L2LInterCheck 선분과 선분의 교차여부 확인
 (defun L2LInterCheck (pnt1 pnt2 pntprv pntnxt / x1 y1 x2 y2 xp yp xn yn 
                       vec12 vecpn det12p det12n detpn1 detpn2)
   (setq x1 (car pnt1))
@@ -175,9 +174,9 @@
     ))
     (T nil)
   )
-);함수07 defun 종료
+);함수08 defun 종료
 ;-----------------------------------------------------
-;   함수08. GetBulgefromLLR 두 선분과 반지름값을 통해 벌지값또는 교차점획득
+;   함수09. GetBulgefromLLR 두 선분과 반지름값을 통해 벌지값또는 교차점획득
 (defun GetBulgefromLLR (Line1 Line2 Rad wise / 
                         p1 p2 dist prpd bulge)
   (setq p1 (cadr Line1))
@@ -196,9 +195,9 @@
       (- bulge) bulge
     ); T는 반시계, nil은 시계
   )
-);함수08 defun 종료
+);함수09 defun 종료
 ;-----------------------------------------------------
-;   함수09. ClosedPLWise 닫힌 폴리라인의 방향확인
+;   함수10. ClosedPLWise 닫힌 폴리라인의 방향확인
 (defun hy_CounterClockwisep (vtxlst / vtx1 vtx2 sigmacha ang2 ang1 cha)
   (setq vtx2 (car vtxlst))
   (setq sigmacha 0)
@@ -233,9 +232,9 @@
   (setq sigmacha (+ sigmacha cha))
   (if (>= sigmacha 0) (princ "\n  <<반시계방향>>\n") (princ "\n  <<시계방향>>\n"))
   (if (>= sigmacha 0) T nil);반시계T, 시계nil
-);함수09 defun 종료
+);함수10 defun 종료
 ;-----------------------------------------------------
-;   함수10. lib:IsPtInView 주어진 점이 현재 화면에 보이는지 판단
+;   함수11. lib:IsPtInView 주어진 점이 현재 화면에 보이는지 판단
 (defun lib:IsPtInView (pt / VCTR Y_Len SSZ X_Pix Y_Pix X_Len Lc Uc)
   (setq pt (trans pt 0 1))  
   (setq VCTR (getvar "VIEWCTR") 
@@ -254,9 +253,9 @@
       )
       T nil
   )
-);함수10 defun 종료
+);함수11 defun 종료
 ;-----------------------------------------------------
-;   함수11. lib:pt_extents 최소최대 XYZ 좌표를 계산하여 객체의 경계정의
+;   함수12. lib:pt_extents 최소최대 XYZ 좌표를 계산하여 객체의 경계정의
 ;   http://www.theswamp.org/index.php?topic=15123.0
 (defun  lib:pt_extents (vlist / tmp)
   (setq tmp (mapcar '(lambda (x) (vl-remove-if 'null x))
@@ -267,9 +266,9 @@
             )
   )
   (list (mapcar '(lambda(x)(apply 'min x)) tmp)(mapcar '(lambda(x)(apply 'max x)) tmp))
-);함수11 defun 종료
+);함수12 defun 종료
 ;-----------------------------------------------------
-;   함수12. lib:Zoom2Lst 주어진 점 리스트를 포함하는 영역으로 화면을 줌
+;   함수13. lib:Zoom2Lst 주어진 점 리스트를 포함하는 영역으로 화면을 줌
 (defun lib:Zoom2Lst (vlist / bl tr Lst)
   (setq Lst (lib:pt_extents vlist)
         bl (car Lst) 
@@ -282,9 +281,9 @@
     ) 
     NIL
   )
-);함수12 defun 종료
+);함수13 defun 종료
 ;-----------------------------------------------------
-;   함수13. GetOutlineOfObj 닫힌 폴리라인의 외곽선만 따기
+;   함수14. GetOutlineOfObj 닫힌 폴리라인의 외곽선만 따기
 ;   (External contour of objects 변용)
 (defun GetOutlineOfObj (obj / *error* osm adoc blks inspt csp unnamed_block
                        tmp_blk MinPt MaxPt DS sset hiden pt pl sc ec ret
@@ -415,7 +414,7 @@
   (if zch (command "_.ZOOM" "C" zpt zh))
   (setvar "OSMODE" osm)
   (princ)
-);함수13 defun 종료
+);함수14 defun 종료
 
 ;-----------------------------------------------------
 ; 메인명령어설정
