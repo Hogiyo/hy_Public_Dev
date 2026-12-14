@@ -4,37 +4,33 @@
 ;
 ;  두 개의 폴리선 사이에 중심선을 그립니다.
 ;  먼저 선택한 폴리선이 기준이 됩니다.
-;  양측 정점에서 상대폴리선까지의 최단경로를 확보하고,
+;  양측 정점에서 상대폴리선까지의 보간경로를 확보하고,
 ;  병합된 경로의 중점을 연결합니다.
 ;  'CPL'를 입력하면 작동합니다.
 ;
 ;  제작: 2024.05.01
-;  갱신: 2026.12.03
+;  갱신: 2026.12.14
 ;=====================================================
 ; 작동과정 (명령창 "CPL" 입력)
   ; 과정01. 사용자로부터 두 폴리선 확보
-  ; 과정02. 두 폴리선의 2D정점리스트 확보
-  ;         1) 폐합 여부 확인 및 폐합 정점열의 시계방향 정리
-  ;         2) 폐합·폐합이면 갑 시작점 기준으로 을 정점열 회전
+  ; 과정02. 두 폴리선의 2D정점리스트 확보 및 정규화
   ; 과정03. 연산용 자료구조 구축
-  ;         1) 정점·엣지 자료 및 버킷 구성
-  ;         2) 버킷별 갑·을 자료와 통과정보 저장
-  ; 과정04. 각 정점에서 상대폴리선에 닿는 최단경로 리스트화
-  ;         1) 최근접 정점과 간선 위 수선의 발 경로 검사
-  ;         2) 출발점 외에 자기측 등고선과 교차·접촉하는 경로 제외
-  ;         3) 버킷별 경로번호 및 경로 좌표·선상위치 저장
-  ; 과정05. 갑 기준 최단경로리스트의 병합
-  ;         1) 상대측 경로의 병합
-  ;         2) 교차·중첩 경로 별도 보관
+  ; 과정04. 양측 폴리선의 보간경로 확보
+  ; 과정05. 갑 기준 보간경로의 병합 및 단부 보강
   ; 과정06. 병합된 경로의 중점을 연결하여 중심선 생성
-  ;         1) 갑의 폐합 여부 및 원래 진행 방향 계승
-  ;         2) 두 폴리선 표고의 평균 적용
   ; 과정07. 명령이행 고지 및 하이라이트 제거
 
 ;-----------------------------------------------------
 ; 함수설정
 ;-----------------------------------------------------
-;   함수01. GetPolyVtx 폴리선의 정점리스트 획득
+;   함수01. SaigapCheck 범위 내부의 숫자인지 확인
+(defun SaigapCheck (target bnd1 bnd2)
+  (or (< bnd1 target bnd2)
+      (> bnd1 target bnd2)
+  )
+);함수01 defun 종료
+;-----------------------------------------------------
+;   함수02. GetPolyVtx 폴리선의 정점리스트 획득
 (defun GetPolyVtx (EntLst / VLst)
   (setq VLst nil)
   (foreach yoso EntLst
@@ -43,44 +39,44 @@
     )
   )
   (reverse VLst)
-);함수01 defun 종료
+);함수02 defun 종료
 ;----------------------------------------------------- 
-;   함수02. hy_HapVec2d 두 2D벡터의 합 계산
+;   함수03. hy_HapVec2d 두 2D벡터의 합 계산
 (defun hy_HapVec2d (vec1 vec2)
   (list (+ (car vec1) (car vec2))
         (+ (cadr vec1) (cadr vec2))
   )
-);함수02 defun 종료
+);함수03 defun 종료
 ;-----------------------------------------------------
-;   함수03. hy_ChaVec2d 두 2D벡터의 차 계산
+;   함수04. hy_ChaVec2d 두 2D벡터의 차 계산
 (defun hy_ChaVec2d (vec1 vec2)
   (list (- (car vec1) (car vec2)) 
         (- (cadr vec1) (cadr vec2))
   )
-);함수03 defun 종료
+);함수04 defun 종료
 ;-----------------------------------------------------
-;   함수04. hy_Dot2d 두 2D벡터의 내적 계산
+;   함수05. hy_Dot2d 두 2D벡터의 내적 계산
 (defun hy_Dot2d (vec1 vec2)
   (+ (* (car vec1) (car vec2)) 
      (* (cadr vec1) (cadr vec2))
   )
-);함수04 defun 종료
+);함수05 defun 종료
 ;-----------------------------------------------------
-;   함수05. hy_Det2d 두 2D벡터의 행렬식 계산
+;   함수06. hy_Det2d 두 2D벡터의 행렬식 계산
 (defun hy_Det2d (vec1 vec2)
   (- (* (car vec1) (cadr vec2)) 
      (* (car vec2) (cadr vec1))
   )
-);함수05 defun 종료
+);함수06 defun 종료
 ;-----------------------------------------------------
-;   함수06. hy_SclVec2d 2D벡터의 스칼라배 계산
+;   함수07. hy_SclVec2d 2D벡터의 스칼라배 계산
 (defun hy_SclVec2d (vec scl)
   (list (* scl (car vec))
         (* scl (cadr vec))
   )
-);함수06 defun 종료
+);함수07 defun 종료
 ;-----------------------------------------------------
-;   함수07. hy_CounterClockwisep 정점열의 반시계방향 여부 확인
+;   함수08. hy_CounterClockwisep 정점열의 반시계방향 여부 확인
 (defun hy_CounterClockwisep (vtxlst / vtx1 vtx2 sigmacha ang2 ang1 cha)
   (setq vtx2 (car vtxlst))
   (setq sigmacha 0)
@@ -114,34 +110,6 @@
   (if (< cha (- pi)) (setq cha (+ cha (* 2 pi))))
   (setq sigmacha (+ sigmacha cha))
   (if (>= sigmacha 0) T nil)
-);함수07 defun 종료
-;-----------------------------------------------------
-;   함수08. L2LInterCheck 선분과 선분의 교차여부 확인
-(defun L2LInterCheck (pnt1 pnt2 pntprv pntnxt / x1 y1 x2 y2 xp yp xn yn 
-                      vec12 vecpn det12p det12n detpn1 detpn2)
-  (setq x1 (car pnt1))
-  (setq y1 (cadr pnt1))
-  (setq x2 (car pnt2))
-  (setq y2 (cadr pnt2))
-  (setq xp (car pntprv))
-  (setq yp (cadr pntprv))
-  (setq xn (car pntnxt))
-  (setq yn (cadr pntnxt))
-  (setq vec12 (list (- x2 x1) (- y2 y1)))
-  (setq vecpn (list (- xn xp) (- yn yp)))
-  (setq det12p (hy_Det2d vec12 (list (- xp x1) (- yp y1))))
-  (setq det12n (hy_Det2d vec12 (list (- xn x1) (- yn y1))))
-  (setq detpn1 (hy_Det2d vecpn (list (- x1 xp) (- y1 yp))))
-  (setq detpn2 (hy_Det2d vecpn (list (- x2 xp) (- y2 yp))))
-  (cond
-    ((and (minusp (* det12p det12n)) (minusp (* detpn1 detpn2))) T)
-    ((and (zerop det12p) (zerop det12n)) 
-     (if (> (abs (car vec12)) (abs (cadr vec12)))
-       (< (max (min x1 x2) (min xp xn)) (min (max x1 x2) (max xp xn)))
-       (< (max (min y1 y2) (min yp yn)) (min (max y1 y2) (max yp yn)))
-    ))
-    (T nil)
-  )
 );함수08 defun 종료
 ;-----------------------------------------------------
 ;   함수09. BeSuitPnt 두 점의 공차 내 일치 여부 확인
@@ -153,18 +121,595 @@
   )
 );함수09 defun 종료
 ;-----------------------------------------------------
-;   함수10. hy_GetShortPath2VtxLst 정점에서 상대폴리선에 닿는 최단경로 확보
+;   함수10. hy_JinGyop 끝점 여유비를 적용한 두 선분의 내부 교차 여부 확인
+(defun hy_JinGyop (pnt1 pnt2 pntA pntB alw / vec12 vecAB vec1A det)
+  (setq vec12 (hy_ChaVec2d pnt2 pnt1))
+  (setq vecAB (hy_ChaVec2d pntB pntA))
+  (setq det (hy_Det2d vec12 vecAB))
+  (if (/= det 0)
+    (progn
+      (setq vec1A (hy_ChaVec2d pntA pnt1))
+      (setq alw (* det alw))
+      (and (SaigapCheck (hy_Det2d vec1A vecAB) alw (- det alw))
+           (SaigapCheck (hy_Det2d vec1A vec12) alw (- det alw))
+      )
+    )
+  )
+);함수10 defun 종료
+;-----------------------------------------------------
+;   함수11. hy_NormalizeBoard 볼록포에 따른 보간영역의 정점열 및 진행방향 정규화
+(defun hy_NormalizeBoard (vtxlstGap vtxlstEul closedpGap closedpEul / i j
+                          totvtxlst cvhlstD cvhlstU cvhlst vtx0 vtx1 vtx2 x0 y0 x1 y1 x2 y2
+                          prvvtx nowvtx prvoppp nowoppp sttidxGap sttidxEul endidxGap endidxEul
+                          ccwpGap ccwpEul nrmvtxlstGap nrmvtxlstEul nrmclosedpGap nrmclosedpEul
+                          revpGap revpEul cvhdat sttidx endidx remvtxlst
+                          oppp vtxlst vtxlen closedp oppvtx revp insidep xv yv det
+                          remcvhlst idx0 idx1 tmp chkvtxlst)
+  (setq i -1)
+  (setq j -1)
+  (setq totvtxlst (append (mapcar '(lambda (x) (setq i (1+ i)) (list (car x) (cadr x) i nil)) vtxlstGap)
+                          (mapcar '(lambda (x) (setq j (1+ j)) (list (car x) (cadr x) j T)) vtxlstEul)
+                  )
+  )
+  (setq totvtxlst (vl-sort totvtxlst '(lambda (a b) (if (= (car a) (car b))
+                                                      (< (cadr a) (cadr b))
+                                                      (< (car a) (car b))
+                                                    )
+                                      )
+                  )
+  )
+  (setq cvhlstD nil)
+  (setq cvhlstU nil)
+  (foreach yoso totvtxlst
+    (setq x2 (car yoso))
+    (setq y2 (cadr yoso))
+    (while (and (cdr cvhlstD)
+                (progn
+                  (setq vtx0 (cadr cvhlstD))
+                  (setq vtx1 (car cvhlstD))
+                  (setq x0 (car vtx0))
+                  (setq y0 (cadr vtx0))
+                  (setq x1 (car vtx1))
+                  (setq y1 (cadr vtx1))
+                  (< (- (* (- x1 x0) (- y2 y1))
+                        (* (- y1 y0) (- x2 x1))
+                     )
+                     0
+                  )
+                )
+           )
+      (setq cvhlstD (cdr cvhlstD))
+    )
+    (setq cvhlstD (cons yoso cvhlstD))
+    (while (and (cdr cvhlstU)
+                (progn
+                  (setq vtx0 (cadr cvhlstU))
+                  (setq vtx1 (car cvhlstU))
+                  (setq x0 (car vtx0))
+                  (setq y0 (cadr vtx0))
+                  (setq x1 (car vtx1))
+                  (setq y1 (cadr vtx1))
+                  (> (- (* (- x1 x0) (- y2 y1))
+                        (* (- y1 y0) (- x2 x1))
+                     )
+                     0
+                  )
+                )
+           )
+      (setq cvhlstU (cdr cvhlstU))
+    )
+    (setq cvhlstU (cons yoso cvhlstU))
+  )
+  (setq cvhlst (append (cdr (reverse cvhlstD)) (cdr cvhlstU)))
+  (setq prvvtx (car totvtxlst))
+  (setq prvoppp (cadddr prvvtx))
+  (foreach yoso cvhlst
+    (setq nowoppp (cadddr yoso))
+    (if (not (eq prvoppp nowoppp))
+      (if nowoppp
+        (progn
+          (setq sttidxGap (caddr prvvtx))
+          (setq sttidxEul (caddr yoso))
+        )
+        (progn
+          (setq endidxGap (caddr yoso))
+          (setq endidxEul (caddr prvvtx))
+        )
+      )
+    )
+    (setq prvvtx yoso)
+    (setq prvoppp nowoppp)
+  )
+  (if closedpGap
+    (progn
+      (setq sttidx (vl-some '(lambda (x) (if (not (cadddr x)) (caddr x))) totvtxlst))
+      (setq remvtxlst vtxlstGap)
+      (if (= sttidx 0)
+        (setq vtx0 (last remvtxlst))
+        (progn
+          (repeat (1- sttidx)
+            (setq remvtxlst (cdr remvtxlst))
+          )
+          (setq vtx0 (car remvtxlst))
+          (setq remvtxlst (cdr remvtxlst))
+        )
+      )
+      (setq vtx1 (car remvtxlst))
+      (setq vtx2 (cadr remvtxlst))
+      (if (not vtx2) (setq vtx2 (car vtxlstGap)))
+      (setq x0 (car vtx0))
+      (setq y0 (cadr vtx0))
+      (setq x1 (car vtx1))
+      (setq y1 (cadr vtx1))
+      (setq x2 (car vtx2))
+      (setq y2 (cadr vtx2))
+      (setq ccwpGap (> (- (* (- x1 x0) (- y2 y1))
+                         (* (- y1 y0) (- x2 x1))
+                      )
+                      0
+                   )
+      )
+    )
+  )
+  (if closedpEul
+    (progn
+      (setq sttidx (vl-some '(lambda (x) (if (cadddr x) (caddr x))) totvtxlst))
+      (setq remvtxlst vtxlstEul)
+      (if (= sttidx 0)
+        (setq vtx0 (last remvtxlst))
+        (progn
+          (repeat (1- sttidx)
+            (setq remvtxlst (cdr remvtxlst))
+          )
+          (setq vtx0 (car remvtxlst))
+          (setq remvtxlst (cdr remvtxlst))
+        )
+      )
+      (setq vtx1 (car remvtxlst))
+      (setq vtx2 (cadr remvtxlst))
+      (if (not vtx2) (setq vtx2 (car vtxlstEul)))
+      (setq x0 (car vtx0))
+      (setq y0 (cadr vtx0))
+      (setq x1 (car vtx1))
+      (setq y1 (cadr vtx1))
+      (setq x2 (car vtx2))
+      (setq y2 (cadr vtx2))
+      (setq ccwpEul (> (- (* (- x1 x0) (- y2 y1))
+                         (* (- y1 y0) (- x2 x1))
+                      )
+                      0
+                   )
+      )
+    )
+  )
+  ; 원정점열의 방향 및 정규화 초기값
+  (setq nrmvtxlstGap vtxlstGap)
+  (setq nrmvtxlstEul vtxlstEul)
+  (setq nrmclosedpGap closedpGap)
+  (setq nrmclosedpEul closedpEul)
+  (if closedpGap (setq revpGap (not ccwpGap)))
+  (if closedpEul (setq revpEul ccwpEul))
+  (if sttidxGap
+    (progn
+      ; 횡단경계 확보형
+      (setq nrmclosedpGap nil)
+      (setq nrmclosedpEul nil)
+      (if (not closedpGap) (setq revpGap (> sttidxGap endidxGap)))
+      (if (not closedpEul) (setq revpEul (> sttidxEul endidxEul)))
+      ; 갑측 절단 및 절개
+      (if (or closedpGap (/= sttidxGap endidxGap))
+        (progn
+          (setq sttidx sttidxGap)
+          (setq endidx endidxGap)
+          (if revpGap
+            (progn
+              (setq sttidx endidxGap)
+              (setq endidx sttidxGap)
+            )
+          )
+          (setq remvtxlst vtxlstGap)
+          (repeat sttidx
+            (setq remvtxlst (cdr remvtxlst))
+          )
+          (setq nrmvtxlstGap nil)
+          (setq endidxGap (- endidx sttidx))
+          (if (<= endidxGap 0)
+            (progn
+              (setq endidxGap (+ endidxGap (1+ i)))
+              (foreach yoso remvtxlst
+                (setq nrmvtxlstGap (cons yoso nrmvtxlstGap))
+              )
+              (setq remvtxlst vtxlstGap)
+              (setq sttidx 0)
+            )
+          )
+          (repeat (1+ (- endidx sttidx))
+            (setq nrmvtxlstGap (cons (car remvtxlst) nrmvtxlstGap))
+            (setq remvtxlst (cdr remvtxlst))
+          )
+          (if (not revpGap) (setq nrmvtxlstGap (reverse nrmvtxlstGap)))
+          (setq sttidxGap 0)
+        )
+      )
+      ; 을측 절단 및 절개
+      (if (or closedpEul (/= sttidxEul endidxEul))
+        (progn
+          (setq sttidx sttidxEul)
+          (setq endidx endidxEul)
+          (if revpEul
+            (progn
+              (setq sttidx endidxEul)
+              (setq endidx sttidxEul)
+            )
+          )
+          (setq remvtxlst vtxlstEul)
+          (repeat sttidx
+            (setq remvtxlst (cdr remvtxlst))
+          )
+          (setq nrmvtxlstEul nil)
+          (setq endidxEul (- endidx sttidx))
+          (if (<= endidxEul 0)
+            (progn
+              (setq endidxEul (+ endidxEul (1+ j)))
+              (foreach yoso remvtxlst
+                (setq nrmvtxlstEul (cons yoso nrmvtxlstEul))
+              )
+              (setq remvtxlst vtxlstEul)
+              (setq sttidx 0)
+            )
+          )
+          (repeat (1+ (- endidx sttidx))
+            (setq nrmvtxlstEul (cons (car remvtxlst) nrmvtxlstEul))
+            (setq remvtxlst (cdr remvtxlst))
+          )
+          (if (not revpEul) (setq nrmvtxlstEul (reverse nrmvtxlstEul)))
+          (setq sttidxEul 0)
+        )
+      )
+      (setq cvhdat (list sttidxGap sttidxEul endidxGap endidxEul))
+    )
+    (progn
+      ; 횡단경계 미확보형: 볼록포 독점측 확보
+      (setq oppp prvoppp)
+      (if oppp
+        (progn
+          (setq vtxlst vtxlstEul)
+          (setq vtxlen (1+ j))
+          (setq closedp closedpEul)
+          (setq oppvtx (car vtxlstGap))
+          (setq revp revpEul)
+        )
+        (progn
+          (setq vtxlst vtxlstGap)
+          (setq vtxlen (1+ i))
+          (setq closedp closedpGap)
+          (setq oppvtx (car vtxlstEul))
+          (setq revp revpGap)
+        )
+      )
+      (setq xv (car oppvtx))
+      (setq yv (cadr oppvtx))
+      ; 폐합 독점측의 실제 포함관계 판정
+      (setq insidep nil)
+      (if closedp
+        (progn
+          (setq vtx0 (last vtxlst))
+          (setq x0 (car vtx0))
+          (setq y0 (cadr vtx0))
+          (foreach yoso vtxlst
+            (setq x1 (car yoso))
+            (setq y1 (cadr yoso))
+            (if (not (eq (> y0 yv) (> y1 yv)))
+              (progn
+                (setq det (- (* (- x1 x0) (- yv y0)) (* (- y1 y0) (- xv x0))))
+                (if (eq (> det 0) (> y1 y0)) (setq insidep (not insidep)))
+              )
+            )
+            (setq x0 x1)
+            (setq y0 y1)
+          )
+        )
+      )
+      (if insidep
+        (progn
+          ; 포함형: 외곽측과 내곽측의 방향 통일
+          (if oppp
+            (setq revpEul (not ccwpEul))
+            (setq revpGap ccwpGap)
+          )
+        )
+        (progn
+          ; 개방 독점측 또는 폐합 비포함형: 상대측을 수용하는 오목부 탐색
+          (setq remcvhlst cvhlst)
+          (setq prvvtx (car totvtxlst))
+          (setq idx0 (caddr prvvtx))
+          (while (and remcvhlst (not insidep))
+            (setq nowvtx (car remcvhlst))
+            (setq idx1 (caddr nowvtx))
+            (setq tmp (abs (- idx1 idx0)))
+            (if (and (/= tmp 1) (or (not closedp) (/= tmp (1- vtxlen))))
+              (progn
+                ; 보간 진행방향 기준 시작·종료 접점
+                (if oppp
+                  (progn
+                    (setq sttidx idx1)
+                    (setq endidx idx0)
+                  )
+                  (progn
+                    (setq sttidx idx0)
+                    (setq endidx idx1)
+                  )
+                )
+                (if (not closedp) (setq revp (> sttidx endidx)))
+                ; 원정점열에서 정방향으로 수집할 구간
+                (if revp
+                  (progn
+                    (setq tmp sttidx)
+                    (setq sttidx endidx)
+                    (setq endidx tmp)
+                  )
+                )
+                (setq tmp (- endidx sttidx))
+                (if (< tmp 0) (setq tmp (+ tmp vtxlen)))
+                (setq remvtxlst vtxlst)
+                (repeat sttidx
+                  (setq remvtxlst (cdr remvtxlst))
+                )
+                ; 후보영역의 폐합간선부터 내부 판정 및 정점 수집
+                (setq vtx2 nowvtx)
+                (if (= endidx idx0) (setq vtx2 prvvtx))
+                (setq x0 (car vtx2))
+                (setq y0 (cadr vtx2))
+                (setq chkvtxlst nil)
+                (repeat (1+ tmp)
+                  (if (not remvtxlst) (setq remvtxlst vtxlst))
+                  (setq vtx2 (car remvtxlst))
+                  (setq x1 (car vtx2))
+                  (setq y1 (cadr vtx2))
+                  (if (not (eq (> y0 yv) (> y1 yv)))
+                    (progn
+                      (setq det (- (* (- x1 x0) (- yv y0)) (* (- y1 y0) (- xv x0))))
+                      (if (eq (> det 0) (> y1 y0)) (setq insidep (not insidep)))
+                    )
+                  )
+                  (setq chkvtxlst (cons vtx2 chkvtxlst))
+                  (setq remvtxlst (cdr remvtxlst))
+                  (setq x0 x1)
+                  (setq y0 y1)
+                )
+              )
+            )
+            (setq idx0 idx1)
+            (setq prvvtx nowvtx)
+            (setq remcvhlst (cdr remcvhlst))
+          )
+          ; 오목부 채택 및 독점측 개방 전환
+          (if insidep
+            (progn
+              (if (not revp) (setq chkvtxlst (reverse chkvtxlst)))
+              (if oppp
+                (progn
+                  (setq nrmvtxlstEul chkvtxlst)
+                  (setq nrmclosedpEul nil)
+                  (setq revpEul revp)
+                )
+                (progn
+                  (setq nrmvtxlstGap chkvtxlst)
+                  (setq nrmclosedpGap nil)
+                  (setq revpGap revp)
+                )
+              )
+            )
+          )
+        )
+      )
+      ; 절단되지 않은 폐합측의 방향 통일
+      (if (and nrmclosedpGap revpGap) (setq nrmvtxlstGap (reverse vtxlstGap)))
+      (if (and nrmclosedpEul revpEul) (setq nrmvtxlstEul (reverse vtxlstEul)))
+    )
+  )
+  (list nrmvtxlstGap nrmvtxlstEul nrmclosedpGap nrmclosedpEul
+        revpGap revpEul cvhdat
+  )
+);함수11 defun 종료
+;-----------------------------------------------------
+;   함수12. hy_GetBktIdxLst4VisiblePath 경로의 가시성 확인 및 통과 버킷목록 확보
+(defun hy_GetBktIdxLst4VisiblePath (pnt0 pnt1 mat bktbitarr totstep matgiri hfbktgiri tol Gapp 
+                                    prvbktidxlst / vec01 hypsq gyop tolsq bktidxlst haengidx0 
+                                    yeolidx0 haengidx1 yeolidx1 haengidxmin haengidxmax 
+                                    yeolidxmin yeolidxmax vecinja i j yvmin yvmax xvmin xvmax 
+                                    bktopenp bktpnt1 bktpnt2 det1 det2 bktidx chkbit chkvtxpos 
+                                    chkedgepos rembktidxlst bktbit bkt chkvtxlst vtxA vec0A 
+                                    det01A chkedgelst edge vtxB)
+  (setq vec01 (hy_ChaVec2d pnt1 pnt0))
+  (setq hypsq (hy_Dot2d vec01 vec01))
+  (setq tolsq (* tol tol (min 100.0 hypsq)))
+  (setq gyop nil)
+  (if Gapp
+    (progn
+      (setq chkbit 1)
+      (setq chkvtxpos 1)
+      (setq chkedgepos 3)
+    )
+    (progn
+      (setq chkbit 2)
+      (setq chkvtxpos 2)
+      (setq chkedgepos 4)
+    )
+  )
+  (if prvbktidxlst
+    (setq bktidxlst prvbktidxlst)
+    (progn
+      (setq haengidx0 (fix (/ (+ (cadr pnt0) (* 0.5 matgiri)) (* 2 hfbktgiri))))
+      (setq yeolidx0 (fix (/ (+ (car pnt0) (* 0.5 matgiri)) (* 2 hfbktgiri))))
+      (setq haengidx1 (fix (/ (+ (cadr pnt1) (* 0.5 matgiri)) (* 2 hfbktgiri))))
+      (setq yeolidx1 (fix (/ (+ (car pnt1) (* 0.5 matgiri)) (* 2 hfbktgiri))))
+      (setq haengidxmin (max 0 (min haengidx0 haengidx1)))
+      (setq haengidxmax (min (1- totstep) (max haengidx0 haengidx1)))
+      (setq yeolidxmin (max 0 (min yeolidx0 yeolidx1)))
+      (setq yeolidxmax (min (1- totstep) (max yeolidx0 yeolidx1)))
+      (setq vecinja (* (car vec01) (cadr vec01)))
+      (setq i haengidxmin)
+      (while (and (not gyop) (<= i haengidxmax))
+        (setq yvmin (* (- (* 2 i) totstep) hfbktgiri))
+        (setq yvmax (* (- (* 2 (1+ i)) totstep) hfbktgiri))
+        (setq j yeolidxmin)
+        (while (and (not gyop) (<= j yeolidxmax))
+          (setq xvmin (* (- (* 2 j) totstep) hfbktgiri))
+          (setq xvmax (* (- (* 2 (1+ j)) totstep) hfbktgiri))
+          (setq bktopenp nil)
+          (cond
+            ((= vecinja 0)
+             (setq bktopenp T)
+            )
+            ((< vecinja 0)
+             (progn
+               (setq bktpnt1 (list xvmin yvmin))
+               (setq bktpnt2 (list xvmax yvmax))
+               (setq det1 (hy_Det2d vec01 (hy_ChaVec2d bktpnt1 pnt0)))
+               (setq det2 (hy_Det2d vec01 (hy_ChaVec2d bktpnt2 pnt0)))
+               (if (or (< (* det1 det2) 0) (= det1 0))
+                 (setq bktopenp T)
+               )
+            ))
+            (T
+             (progn
+               (setq bktpnt1 (list xvmin yvmax))
+               (setq bktpnt2 (list xvmax yvmin))
+               (setq det1 (hy_Det2d vec01 (hy_ChaVec2d bktpnt1 pnt0)))
+               (setq det2 (hy_Det2d vec01 (hy_ChaVec2d bktpnt2 pnt0)))
+               (if (< (* det1 det2) 0)
+                 (setq bktopenp T)
+               )
+            ))
+          )
+          (if bktopenp
+            (progn
+              (setq bktidx (+ (* i totstep) j))
+              (setq bktidxlst (cons bktidx bktidxlst))
+              (setq bktbit (vlax-safearray-get-element bktbitarr bktidx))
+              (if (> (logand bktbit chkbit) 0)
+                (progn
+                  (setq bkt (nth j (nth i mat)))
+                  (setq chkvtxlst (nth chkvtxpos bkt))
+                  (while (and chkvtxlst (not gyop))
+                    (setq vtxA (car chkvtxlst))
+                    (setq vec0A (hy_ChaVec2d vtxA pnt0))
+                    (setq det01A (hy_Det2d vec01 vec0A))
+                    (if (and (<= (* det01A det01A) tolsq)
+                             (< 0 (hy_Dot2d vec01 vec0A) hypsq))
+                      (setq gyop T)
+                    )
+                    (setq chkvtxlst (cdr chkvtxlst))
+                  )
+                  (setq chkedgelst (nth chkedgepos bkt))
+                  (while (and chkedgelst (not gyop))
+                    (setq edge (car chkedgelst))
+                    (setq vtxA (car edge))
+                    (setq vtxB (hy_HapVec2d vtxA (cadr edge)))
+                    (if (hy_JinGyop pnt0 pnt1 vtxA vtxB 1e-10)
+                      (setq gyop T)
+                    )
+                    (setq chkedgelst (cdr chkedgelst))
+                  )
+                )
+              )
+            )
+          )
+          (setq j (1+ j))
+        )
+        (setq i (1+ i))
+      )
+    )
+  )
+  (if prvbktidxlst
+    (progn
+      (setq rembktidxlst prvbktidxlst)
+      (while (and rembktidxlst (not gyop))
+        (setq bktidx (car rembktidxlst))
+        (setq i (/ bktidx totstep))
+        (setq j (rem bktidx totstep))
+        (setq bktbit (vlax-safearray-get-element bktbitarr bktidx))
+        (if (> (logand bktbit chkbit) 0)
+          (progn
+            (setq bkt (nth j (nth i mat)))
+            (setq chkvtxlst (nth chkvtxpos bkt))
+            (while (and chkvtxlst (not gyop))
+              (setq vtxA (car chkvtxlst))
+              (setq vec0A (hy_ChaVec2d vtxA pnt0))
+              (setq det01A (hy_Det2d vec01 vec0A))
+              (if (and (<= (* det01A det01A) tolsq)
+                       (< 0 (hy_Dot2d vec01 vec0A) hypsq))
+                (setq gyop T)
+              )
+              (setq chkvtxlst (cdr chkvtxlst))
+            )
+            (setq chkedgelst (nth chkedgepos bkt))
+            (while (and chkedgelst (not gyop))
+              (setq edge (car chkedgelst))
+              (setq vtxA (car edge))
+              (setq vtxB (hy_HapVec2d vtxA (cadr edge)))
+              (if (hy_JinGyop pnt0 pnt1 vtxA vtxB 1e-10)
+                (setq gyop T)
+              )
+              (setq chkedgelst (cdr chkedgelst))
+            )
+          )
+        )
+        (setq rembktidxlst (cdr rembktidxlst))
+      )
+    )
+  )
+  (if gyop
+    nil
+    bktidxlst
+  )
+);함수12 defun 종료
+;-----------------------------------------------------
+;   함수13. hy_GetBeforePath 기존 경로의 도착점을 이용한 누락경로 복원
+(defun hy_GetBeforePath (vtx path mat bktbitarr totstep matgiri hfbktgiri tol oppp /
+                         idx0 pnt0 oppidx oppwgt pnt1 bktidxlst vec01 hypsq)
+  (setq idx0 (caddr vtx))
+  (setq pnt0 (list (car vtx) (cadr vtx)))
+  (if oppp
+    (progn
+      (setq oppidx (car path))
+      (setq oppwgt (nth 2 path))
+      (setq pnt1 (nth 4 path))
+    )
+    (progn
+      (setq oppidx (cadr path))
+      (setq oppwgt (nth 3 path))
+      (setq pnt1 (nth 5 path))
+    )
+  )
+  (setq bktidxlst (hy_GetBktIdxLst4VisiblePath pnt0 pnt1 mat bktbitarr totstep 
+                                               matgiri hfbktgiri tol (not oppp) nil
+                  )
+  )
+  (if (and bktidxlst
+           (hy_GetBktIdxLst4VisiblePath pnt0 pnt1 mat bktbitarr totstep 
+                                        matgiri hfbktgiri tol oppp bktidxlst
+           )
+      )
+    (progn
+      (setq vec01 (hy_ChaVec2d pnt1 pnt0))
+      (setq hypsq (hy_Dot2d vec01 vec01))
+      (if oppp
+        (list oppidx idx0 oppwgt 0.0 pnt1 pnt0 hypsq bktidxlst)
+        (list idx0 oppidx 0.0 oppwgt pnt0 pnt1 hypsq bktidxlst)
+      )
+    )
+  )
+);함수13 defun 종료
+;-----------------------------------------------------
+;   함수14. hy_GetShortPath2VtxLst 최근접 경로 탐색 및 자기측 가시성 확인
 (defun hy_GetShortPath2VtxLst (vtx mat bktbitarr totstep matgiri hfbktgiri tol oppp /
                                x0 y0 idx0 pnt0 haengidx0 yeolidx0 haengidxmax haengidxmin 
-                               yeolidxmax yeolidxmin vtxpos edgepos ownedgepos oppbit ownbit
-                               bkt nowcen dx dy Wdist Edist Sdist Ndist nowmindist flag i j 
-                               mindist minhypsq minidx minwgt minpnt bktbit oppvtxlst oppedgelst
-                               vec0O hypsq vtxA vecAB vecA0 wgt perppnt expandbit bktjusolst
-                               vec01 vecinja haengidx1 yeolidx1 gyop bktcenyv bktcenxv 
-                               yvmin yvmax xvmin xvmax bktopenp bktpnt1 bktpnt2 det1 det2
-                               remedgelst edge vtxB bktidx bktidxlst ownvtxpos ownvtxlst 
-                               vec0A det01A tolsq)
-  (setq tolsq (* tol tol))
+                               yeolidxmax yeolidxmin vtxpos edgepos oppbit bkt nowcen dx dy 
+                               Wdist Edist Sdist Ndist nowmindist flag i j mindist minhypsq 
+                               minidx minwgt minpnt bktbit oppvtxlst oppedgelst vec0O hypsq 
+                               vtxA vecAB vecA0 wgt perppnt expandbit bktjusolst bktidxlst)
   (setq x0 (car vtx))
   (setq y0 (cadr vtx))
   (setq idx0 (caddr vtx))
@@ -179,18 +724,12 @@
     (progn
       (setq vtxpos 1)
       (setq edgepos 3)
-      (setq ownvtxpos 2)
-      (setq ownedgepos 4)
       (setq oppbit 1)
-      (setq ownbit 2)
     )
     (progn
       (setq vtxpos 2)
       (setq edgepos 4)
-      (setq ownvtxpos 1)
-      (setq ownedgepos 3)
       (setq oppbit 2)
-      (setq ownbit 1)
     )
   )
   (setq bkt (nth yeolidx0 (nth haengidx0 mat)))
@@ -424,95 +963,15 @@
   ); end of while (not flag)
   (if mindist
     (progn
-      (setq vec01 (hy_ChaVec2d minpnt pnt0))
-      (setq vecinja (* (car vec01) (cadr vec01)))
-      (setq haengidx1 (fix (/ (+ (cadr minpnt) (* 0.5 matgiri)) (float (* 2 hfbktgiri)))))
-      (setq yeolidx1 (fix (/ (+ (car minpnt) (* 0.5 matgiri)) (float (* 2 hfbktgiri)))))
-      (setq haengidxmin (min haengidx0 haengidx1))
-      (setq haengidxmax (max haengidx0 haengidx1))
-      (setq yeolidxmin (min yeolidx0 yeolidx1))
-      (setq yeolidxmax (max yeolidx0 yeolidx1))
-      (setq bktidxlst nil)
-      (setq gyop nil)
-      (setq i haengidxmin)
-      (while (and (not gyop) (<= i haengidxmax))
-        (setq bktcenyv (* (+ i (* 0.5 (- 1 totstep))) (* 2 hfbktgiri)))
-        (setq yvmin (- bktcenyv hfbktgiri))
-        (setq yvmax (+ bktcenyv hfbktgiri))
-        (setq j yeolidxmin)
-        (while (and (not gyop) (<= j yeolidxmax))
-          (setq bktcenxv (* (+ j (* 0.5 (- 1 totstep))) (* 2 hfbktgiri)))
-          (setq bktidx (+ (* i totstep) j))
-          (setq xvmin (- bktcenxv hfbktgiri))
-          (setq xvmax (+ bktcenxv hfbktgiri))
-          (setq bktopenp nil)
-          (cond
-            ((zerop vecinja) (setq bktopenp T))
-            ((minusp vecinja)
-             (progn
-               (setq bktpnt1 (list xvmin yvmin))
-               (setq bktpnt2 (list xvmax yvmax))
-               (setq det1 (hy_Det2d vec01 (hy_ChaVec2d bktpnt1 pnt0)))
-               (setq det2 (hy_Det2d vec01 (hy_ChaVec2d bktpnt2 pnt0)))
-               (if (or (minusp (* det1 det2)) (zerop det1))
-                 (setq bktopenp T)
-               )
-             )
-            )
-            (T
-             (progn
-               (setq bktpnt1 (list xvmin yvmax))
-               (setq bktpnt2 (list xvmax yvmin))
-               (setq det1 (hy_Det2d vec01 (hy_ChaVec2d bktpnt1 pnt0)))
-               (setq det2 (hy_Det2d vec01 (hy_ChaVec2d bktpnt2 pnt0)))
-               (if (minusp (* det1 det2))
-                 (setq bktopenp T)
-               )
-             )
-            )
-          ); end of cond
-          (if (or bktopenp (zerop det1) (zerop det2))
-            (progn
-              (setq bktidxlst (cons bktidx bktidxlst))
-              (setq bktbit (vlax-safearray-get-element bktbitarr bktidx))
-              (if (> (logand bktbit ownbit) 0)
-                (progn
-                  (setq bkt (nth j (nth i mat)))
-                  (setq ownvtxlst (nth ownvtxpos bkt))
-                  (while (and ownvtxlst (not gyop))
-                    (setq vtxA (car ownvtxlst))
-                    (setq vec0A (hy_ChaVec2d vtxA pnt0))
-                    (setq det01A (hy_Det2d vec01 vec0A))
-                    (setq gyop (and (<= (* det01A det01A) tolsq)
-                                    (< 0.0 (hy_Dot2d vec01 vec0A) minhypsq)
-                               )
-                    )
-                    (setq ownvtxlst (cdr ownvtxlst))
-                  )
-                  (setq remedgelst (nth ownedgepos bkt))
-                  (while (and remedgelst (not gyop))
-                    (setq edge (car remedgelst))
-                    (setq vtxA (car edge))
-                    (setq vtxB (hy_HapVec2d vtxA (cadr edge)))
-                    (if (L2LInterCheck pnt0 minpnt vtxA vtxB)
-                      (setq gyop T)
-                    )
-                    (setq remedgelst (cdr remedgelst))
-                  )
-                )
-              )
-            )
-          ); end of if bktopenp
-          (setq j (1+ j))
-        ); end of while
-        (setq i (1+ i))
-      ); end of while (and (not gyop) (<= i haengidxmax))
-      (if (not gyop)
+      (setq bktidxlst (hy_GetBktIdxLst4VisiblePath pnt0 minpnt mat bktbitarr totstep
+                                                   matgiri hfbktgiri tol (not oppp) nil
+                      )
+      )
+      (if bktidxlst
         (if oppp
           (list minidx idx0 minwgt 0.0 minpnt pnt0 minhypsq bktidxlst)
           (list idx0 minidx 0.0 minwgt pnt0 minpnt minhypsq bktidxlst)
         )
-        nil
       )
     )
     (progn
@@ -520,104 +979,18 @@
       nil
     )
   ); end of if mindist
-);함수10 defun 종료
+);함수14 defun 종료
 ;-----------------------------------------------------
-;   함수11. hy_GetBestConnect 누적평가값이 최소인 후보 조합 선택
-(defun hy_GetBestConnect (huboreclstlst closedp / cheothuboreclst cheothuboidxlst i
-                          leastsigmajisu bestrec cheothuborec prvreclst nowreclst
-                          leastprvsigmajisu selprvrec sigmajisu besthuboidxlst)
-  (if huboreclstlst
-    (progn
-      (setq cheothuboreclst (car huboreclstlst))
-      (setq cheothuboidxlst (list 0))
-      (if closedp
-        (progn
-          (setq cheothuboidxlst nil)
-          (setq i 0)
-          (repeat (length cheothuboreclst)
-            (setq cheothuboidxlst (cons i cheothuboidxlst))
-            (setq i (1+ i))
-          )
-          (setq cheothuboidxlst (reverse cheothuboidxlst))
-        )
-      )
-      (setq leastsigmajisu nil)
-      (setq bestrec nil)
-      ; 선택자료: (누적평가값 후보번호 이전선택자료)
-      (foreach cheothuboidx cheothuboidxlst
-        (setq prvreclst nil)
-        (setq cheothuborec (nth cheothuboidx cheothuboreclst))
-        (if closedp
-          (setq prvreclst (list (list (car cheothuborec) cheothuboidx nil)))
-          (progn
-            (setq i 0)
-            (foreach huborec cheothuboreclst
-              (setq prvreclst (cons (list (car huborec) i nil) prvreclst))
-              (setq i (1+ i))
-            )
-            (setq prvreclst (reverse prvreclst))
-          )
-        )
-        (foreach huboreclst (cdr huboreclstlst)
-          (setq nowreclst nil)
-          (setq i 0)
-          (foreach huborec huboreclst
-            (setq leastprvsigmajisu nil)
-            (setq selprvrec nil)
-            (foreach prvrec prvreclst
-              (setq sigmajisu (+ (car prvrec)
-                                 (car huborec)
-                                 (nth (cadr prvrec) (cadr huborec))
-                              )
-              )
-              (if (or (not leastprvsigmajisu) (< sigmajisu leastprvsigmajisu))
-                (progn
-                  (setq leastprvsigmajisu sigmajisu)
-                  (setq selprvrec prvrec)
-                )
-              )
-            )
-            (setq nowreclst (cons (list leastprvsigmajisu i selprvrec) nowreclst))
-            (setq i (1+ i))
-          )
-          (setq prvreclst (reverse nowreclst))
-        )
-        (foreach rec prvreclst
-          (setq sigmajisu (car rec))
-          (if closedp
-            (setq sigmajisu (+ sigmajisu (nth (cadr rec) (cadr cheothuborec))))
-          )
-          (if (or (not leastsigmajisu) (< sigmajisu leastsigmajisu))
-            (progn
-              (setq leastsigmajisu sigmajisu)
-              (setq bestrec rec)
-            )
-          )
-        )
-      )
-      (setq besthuboidxlst nil)
-      (while bestrec
-        (setq besthuboidxlst (cons (cadr bestrec) besthuboidxlst))
-        (setq bestrec (nth 2 bestrec))
-      )
-      (list leastsigmajisu besthuboidxlst)
-    )
-  )
-);함수11 defun 종료
-;-----------------------------------------------------
-;   함수12. hy_MergeOppPathLst 자기측 경로목록에 상대측 경로 병합
+;   함수15. hy_MergeOppPathLst 상대경로의 내부 교차검사 및 방향각에 따른 병합
 (defun hy_MergeOppPathLst (orgpathlstGap orgpathlstEul vtxlstGap vtxlstEul closedpGap closedpEul
-                           bktpatharrarr pathdatarr oppp /
-                           remownpathlst remopppathlst ownvtxlst ownclosedp ownidxpos oppidxpos ownwgtpos
-                           oppwgtpos ownpntpos opppntpos pathidxinja ticka tickb grplst oppremrempathlst
-                           pendopppath pendowntick nowownpath nowopptick nowgrp pendopptick pendpntGap
-                           pendpntEul gyop pathidxlst pathidxarr pathidx chkpntGap chkpntEul uniqhubop
-                           grphubopairlst remownvtxlst ownvtxidx cheotvtx prvvtx owntick grphubolst
-                           ownpnt angstt angend i vtxA vtxB pntprv pntnxt angpathreclst ang opptick
-                           header footer grp ownpathlst cheotowntick newgrphubopairlst grphuboreclst
-                           cheotpath kkeutpath prvopppnt hapdist opppnt vec12 prvgrppair distlst
-                           huboreclstlst huboreclst bestrec leastsigmadist remhuboidxlst newgrplst
-                           huborec)
+                           bktpatharrarr pathdatarr oppp / ownvtxlst ownclosedp ownidxpos oppidxpos 
+                           ownwgtpos oppwgtpos ownpntpos opppntpos pathidxinja remownpathlst 
+                           remopppathlst pathidxarr pathidx chkpntGap chkpntEul pendpntGap pendpntEul 
+                           gyop pathidxlst ticka tickb grplst pendopppath pendowntick pendopptick 
+                           nowownpath nowopptick nowgrp soondeq yeokdeq remownvtxlst ownvtxidx 
+                           cheotvtx prvvtx owntick ownpnt angstt angend i vtxA vtxB pntprv pntnxt 
+                           angpairlst ang soonlst yeoklst bodydeq sttdeq enddeq remnum header footer 
+                           headernum footernum flag stat nowpair nownum headerp body)
   (if oppp
     (progn
       (setq remownpathlst orgpathlstEul)
@@ -657,8 +1030,8 @@
                                               )
                       )
   )
+  ; 그룹 구축
   (setq grplst nil)
-  (setq oppremrempathlst nil)
   (while remopppathlst
     (setq pendopppath (car remopppathlst))
     (setq pendowntick (+ (nth ownidxpos pendopppath) (nth ownwgtpos pendopppath)))
@@ -669,21 +1042,27 @@
       (setq grplst (cons (list (nth ownidxpos nowownpath) nowownpath) grplst))
       (setq remownpathlst (cdr remownpathlst))
     )
-    (setq nowownpath nil)
-    (setq nowopptick nil)
     (setq nowgrp nil)
+    (setq nowownpath nil)
     (if (and remownpathlst
              (= (nth ownidxpos (car remownpathlst)) pendowntick)
         )
       (progn
         (setq nowownpath (car remownpathlst))
-        (setq nowopptick (+ (nth oppidxpos nowownpath) (nth oppwgtpos nowownpath)))
+        (setq nowopptick (+ (nth oppidxpos nowownpath)
+                            (nth oppwgtpos nowownpath)
+                         )
+        )
         (setq nowgrp (list nowownpath))
         (setq remownpathlst (cdr remownpathlst))
       )
     )
     (while (and remopppathlst
-                (= (+ (nth ownidxpos (car remopppathlst)) (nth ownwgtpos (car remopppathlst))) pendowntick)
+                (= (+ (nth ownidxpos (car remopppathlst))
+                      (nth ownwgtpos (car remopppathlst))
+                   )
+                   pendowntick
+                )
            )
       (setq pendopppath (car remopppathlst))
       (setq pendopptick (+ (nth oppidxpos pendopppath) (nth oppwgtpos pendopppath)))
@@ -702,6 +1081,7 @@
             )
           )
           (setq pathidxlst (vl-sort pathidxlst '<))
+          ; 원본 자기측 경로와 내부 교차검사
           (while (and pathidxlst (not gyop))
             (setq pathidx (car pathidxlst))
             (setq chkpntGap (list (vlax-safearray-get-element pathdatarr pathidx 0)
@@ -712,11 +1092,10 @@
                                   (vlax-safearray-get-element pathdatarr pathidx 3)
                             )
             )
-            (setq gyop (L2LInterCheck pendpntGap pendpntEul chkpntGap chkpntEul))
+            (setq gyop (hy_JinGyop pendpntGap pendpntEul chkpntGap chkpntEul 1e-10))
             (setq pathidxlst (cdr pathidxlst))
           )
-          (if gyop
-            (setq oppremrempathlst (cons pendopppath oppremrempathlst))
+          (if (not gyop)
             (setq nowgrp (cons pendopppath nowgrp))
           )
         )
@@ -725,17 +1104,15 @@
     )
     (if nowgrp
       (setq grplst (cons (cons pendowntick (reverse nowgrp)) grplst))
-    )
+    ) 
   )
   (foreach yoso remownpathlst
     (setq grplst (cons (list (nth ownidxpos yoso) yoso) grplst))
   )
-  (setq remownpathlst nil)
   (setq grplst (reverse grplst))
-  (setq oppremrempathlst (reverse oppremrempathlst))
-  
-  (setq uniqhubop T)
-  (setq grphubopairlst nil)
+  ; 그룹별 path 정렬
+  (setq soondeq nil)
+  (setq yeokdeq nil)
   (setq remownvtxlst ownvtxlst)
   (setq ownvtxidx 0)
   (setq cheotvtx (car ownvtxlst))
@@ -746,204 +1123,259 @@
   (foreach grppair grplst
     (setq owntick (car grppair))
     (setq nowgrp (cdr grppair))
-    (setq grphubolst nil)
-    (if (not (cdr nowgrp))
-      (setq grphubolst (list nowgrp))
-      (progn
-        (setq ownpnt (nth ownpntpos (car nowgrp)))
-        (setq angstt nil)
-        (setq angend nil)
-        (if (not (vl-some '(lambda (x) (zerop (nth 6 x))) nowgrp))
-          (progn
-            (setq i (fix owntick))
-            (while (< ownvtxidx i)
-              (setq prvvtx (car remownvtxlst))
-              (setq remownvtxlst (cdr remownvtxlst))
-              (setq ownvtxidx (1+ ownvtxidx))
-            )
-            (setq vtxA prvvtx)
-            (setq vtxB (cadr remownvtxlst))
-            (if (/= owntick i)
-              (setq vtxA (car remownvtxlst))
-            )
-            (if (and ownclosedp (not vtxB))
-              (setq vtxB cheotvtx)
-            )
-            (setq pntprv nil)
-            (setq pntnxt nil)
-            (if vtxA
-              (setq pntprv (list (car vtxA) (cadr vtxA)))
-            )
-            (if vtxB
-              (setq pntnxt (list (car vtxB) (cadr vtxB)))
-            )
-            (cond
-              (pntprv (setq angstt (angle ownpnt pntprv)))
-              (pntnxt (setq angstt (angle ownpnt pntnxt)))
-              (T (setq angstt 0.0))
-            )
-            (if (and pntprv pntnxt)
-              (setq angend (rem (+ (- (angle ownpnt pntnxt) angstt) (* 2.0 pi)) (* 2.0 pi)))
-            )
-          )
-        )
-        (setq angpathreclst nil)
-        (setq i 0)
-        (foreach path nowgrp
-          (setq ang 0.0)
-          (if angstt
-            (setq ang (rem (+ (- (angle ownpnt (nth opppntpos path)) angstt) (* 2.0 pi)) (* 2.0 pi)))
-          )
-          (setq opptick (+ (nth oppidxpos path) (nth oppwgtpos path)))
-          (setq angpathreclst (cons (list ang opptick i path) angpathreclst))
-          (setq i (1+ i))
-        )
-        (setq angpathreclst (vl-sort angpathreclst '(lambda (a b) (cond
-                                                                    ((/= (car a) (car b)) (< (car a) (car b)))
-                                                                    ((/= (cadr a) (cadr b)) (< (cadr a) (cadr b)))
-                                                                    (T (< (nth 2 a) (nth 2 b)))
-                                                                  )
-                                                    )
-                            )
-        )
-        (if (and angend (> angend 0.0))
-          (progn
-            (setq header nil)
-            (setq footer nil)
-            (foreach yoso angpathreclst
-              (if (< (car yoso) angend)
-                (setq header (cons (nth 3 yoso) header))
-                (setq footer (cons (nth 3 yoso) footer))
-              )
-            )
-            (setq header (reverse header))
-            (if (and header footer)
-              (setq grphubolst (list (append header footer) (append footer header)))
-              (setq grphubolst (list (append header footer)))
-            )
-          )
-          (progn
-            (setq grp (mapcar '(lambda (x) (nth 3 x)) angpathreclst))
-            (setq grphubolst (list grp (reverse grp)))
-          )
-        )
+    (setq ownpnt (nth ownpntpos (car nowgrp)))
+    (setq angstt nil)
+    (setq angend nil)
+    (setq i (fix owntick))
+    (while (< ownvtxidx i)
+      (setq prvvtx (car remownvtxlst))
+      (setq remownvtxlst (cdr remownvtxlst))
+      (setq ownvtxidx (1+ ownvtxidx))
+    )
+    (setq vtxA prvvtx)
+    (setq vtxB (cadr remownvtxlst))
+    (if (/= owntick i)
+      (setq vtxA (car remownvtxlst))
+    )
+    (if (and ownclosedp (not vtxB))
+      (setq vtxB cheotvtx)
+    )
+    (setq pntprv nil)
+    (setq pntnxt nil)
+    (if vtxA
+      (setq pntprv (list (car vtxA) (cadr vtxA)))
+    )
+    (if vtxB
+      (setq pntnxt (list (car vtxB) (cadr vtxB)))
+    )
+    (cond
+      ((and pntprv pntnxt)
+       (progn
+         (setq angstt (angle ownpnt pntprv))
+         (setq angend (rem (+ (- (angle ownpnt pntnxt) angstt)
+                             (* 2.0 pi)
+                          )
+                          (* 2.0 pi)
+                      )
+         )
+      ))
+      (pntprv
+       (progn
+         (setq angstt (angle ownpnt pntprv))
+         (setq angend pi)
+      ))
+      (pntnxt
+       (progn
+         (setq angstt (rem (+ (angle ownpnt pntnxt) pi) (* 2.0 pi)))
+         (setq angend pi)
+      ))
+    )
+    (setq angpairlst nil)
+    (foreach path nowgrp
+      (setq ang (rem (+ (- (angle ownpnt (nth opppntpos path)) angstt)
+                        (* 2.0 pi)
+                     )
+                     (* 2.0 pi)
+                )
+      )
+      (setq angpairlst (cons (list ang path) angpairlst))
+    )
+    (setq angpairlst (vl-sort angpairlst '(lambda (a b) (< (car a) (car b)))))
+    (setq soonlst nil)
+    (setq yeoklst nil)
+    (foreach yoso angpairlst
+      (if (< (car yoso) angend)
+        (setq soonlst (cons (cadr yoso) soonlst))
+        (setq yeoklst (cons (cadr yoso) yeoklst))
       )
     )
-    (if (cdr grphubolst)
-      (setq uniqhubop nil)
+    (if soonlst
+      (setq soondeq (cons (cons owntick (reverse soonlst)) soondeq))
     )
-    (setq grphubopairlst (cons (cons owntick grphubolst) grphubopairlst))
+    (if yeoklst
+      (setq yeokdeq (cons (cons owntick yeoklst) yeokdeq))
+    )
   )
-  (setq grphubopairlst (reverse grphubopairlst))
-  (setq ownpathlst nil)
-  (if uniqhubop
-    (foreach grppair grphubopairlst
-      (foreach path (cadr grppair)
-        (setq ownpathlst (cons path ownpathlst))
-      )
+  (setq soondeq (reverse soondeq))
+  (setq yeokdeq (reverse yeokdeq))
+  ; 중앙부 및 단부 조립대상 결정
+  (if oppp
+    (progn
+      (setq bodydeq yeokdeq)
+      (setq sttdeq soondeq)
     )
     (progn
-      (setq cheotowntick (caar grplst))
-      (if ownclosedp
-        (progn
-          (setq header nil)
-          (setq footer grphubopairlst)
-          (while (and footer (> (length (cdr (car footer))) 1))
-            (setq header (cons (car footer) header))
-            (setq footer (cdr footer))
+      (setq bodydeq soondeq)
+      (setq sttdeq yeokdeq)
+    )
+  )
+  (setq remnum (length sttdeq))
+  (setq enddeq (reverse sttdeq))
+  (setq header nil)
+  (setq footer nil)
+  (setq headernum 0)
+  (setq footernum (1- (length ownvtxlst)))
+  (setq flag nil)
+  (setq stat T)
+  (while (and (> remnum 0) (not flag))
+    (if stat
+      (setq nowpair (car sttdeq))
+      (setq nowpair (car enddeq))
+    )
+    (setq nownum (car nowpair))
+    (setq headerp (<= (- nownum headernum) (- footernum nownum)))
+    (if (eq stat headerp)
+      (progn
+        (if stat
+          (progn
+            (setq header (cons (cdr nowpair) header))
+            (setq headernum nownum)
+            (setq sttdeq (cdr sttdeq))
           )
-          (if footer
-            (setq grphubopairlst (append footer (reverse header)))
+          (progn
+            (setq footer (cons (cdr nowpair) footer))
+            (setq footernum nownum)
+            (setq enddeq (cdr enddeq))
           )
         )
+        (setq remnum (1- remnum))
+        (setq stat (not stat))
       )
-      (setq newgrphubopairlst nil)
-      (foreach grppair grphubopairlst
-        (setq grphuboreclst nil)
-        (foreach grp (cdr grppair)
-          (setq cheotpath (car grp))
-          (setq kkeutpath (last grp))
-          (setq prvopppnt (nth opppntpos cheotpath))
-          (setq hapdist 0.0)
-          (foreach path (cdr grp)
-            (setq opppnt (nth opppntpos path))
-            (setq vec12 (hy_ChaVec2d opppnt prvopppnt))
-            (setq hapdist (+ hapdist (sqrt (hy_Dot2d vec12 vec12))))
-            (setq prvopppnt opppnt)
-          )
-          (setq grphuboreclst (cons (list grp (nth opppntpos cheotpath) (nth opppntpos kkeutpath) hapdist) grphuboreclst))
-        )
-        (setq newgrphubopairlst (cons (cons (car grppair) (reverse grphuboreclst)) newgrphubopairlst))
+      (setq flag T)
+    )
+  )
+  (if flag
+    (if headerp
+      (repeat remnum
+        (setq header (cons (cdar sttdeq) header))
+        (setq sttdeq (cdr sttdeq))
       )
-      (setq grphubopairlst (reverse newgrphubopairlst))
-      (setq prvgrppair nil)
-      (if ownclosedp
-        (setq prvgrppair (last grphubopairlst))
-      )
-      (setq newgrphubopairlst nil)
-      (foreach grppair grphubopairlst
-        (setq grphuboreclst nil)
-        (foreach huborec (cdr grppair)
-          (setq distlst nil)
-          (foreach prvhuborec (cdr prvgrppair)
-            (setq vec12 (hy_ChaVec2d (cadr huborec) (nth 2 prvhuborec)))
-            (setq distlst (cons (sqrt (hy_Dot2d vec12 vec12)) distlst))
-          )
-          (setq grphuboreclst (cons (append huborec (list (reverse distlst))) grphuboreclst))
-        )
-        (setq newgrphubopairlst (cons (cons (car grppair) (reverse grphuboreclst)) newgrphubopairlst))
-        (setq prvgrppair grppair)
-      )
-      (setq grphubopairlst (reverse newgrphubopairlst))
-      (setq huboreclstlst nil)
-      (foreach grppair grphubopairlst
-        (setq huboreclst nil)
-        (foreach huborec (cdr grppair)
-          (setq huboreclst (cons (list (nth 3 huborec) (nth 4 huborec)) huboreclst))
-        )
-        (setq huboreclstlst (cons (reverse huboreclst) huboreclstlst))
-      )
-      (setq bestrec (hy_GetBestConnect (reverse huboreclstlst) ownclosedp))
-      (setq leastsigmadist (car bestrec))
-      (setq remhuboidxlst (cadr bestrec))
-      (setq newgrplst nil)
-      (foreach grppair grphubopairlst
-        (setq huborec (nth (car remhuboidxlst) (cdr grppair)))
-        (setq newgrplst (cons (cons (car grppair) (car huborec)) newgrplst))
-        (setq remhuboidxlst (cdr remhuboidxlst))
-      )
-      (setq newgrplst (reverse newgrplst))
-      (setq header nil)
-      (setq footer newgrplst)
-      (while (/= (caar footer) cheotowntick)
-        (setq header (cons (car footer) header))
-        (setq footer (cdr footer))
-      )
-      (setq grplst (append footer (reverse header)))
-      (foreach grppair grplst
-        (foreach path (cdr grppair)
-          (setq ownpathlst (cons path ownpathlst))
-        )
+      (repeat remnum
+        (setq footer (cons (cdar enddeq) footer))
+        (setq enddeq (cdr enddeq))
       )
     )
   )
-  (setq ownpathlst (reverse ownpathlst))
-  (list ownpathlst oppremrempathlst)
-);함수12 defun 종료
+  (setq header (apply 'append (reverse header)))
+  (setq body (apply 'append (mapcar 'cdr bodydeq)))
+  (setq footer (apply 'append footer))
+  (append (reverse header) body (reverse footer))
+);함수15 defun 종료
+;-----------------------------------------------------
+;   함수16. hy_GetDanbuPathLst 횡단경계에 따른 단부 보간경로 보강
+(defun hy_GetDanbuPathLst (prvpath ownvtxlst ownbndvtx oppbndvtx mat bktbitarr
+                           totstep matgiri hfbktgiri tol oppp endp /
+                           ownidxpos oppidxpos ownidx owntick opppnt
+                           ownendp oppendp vec hypsq idxmin idxmax remvtxlst
+                           oppidx oppwgt endpathlst vtx pntA pntB wgt
+                           bktidxlst vecAB path)
+  (if oppp
+    (setq ownidxpos 1)
+    (setq ownidxpos 0)
+  )
+  (setq oppidxpos (- 1 ownidxpos))
+  (setq ownidx (caddr ownbndvtx))
+  (setq owntick (+ (nth ownidxpos prvpath) (nth (+ ownidxpos 2) prvpath)))
+  (setq opppnt (nth (+ oppidxpos 4) prvpath))
+  (setq ownendp (= owntick ownidx))
+  (setq oppendp (BeSuitPnt opppnt oppbndvtx tol))
+  (setq endpathlst nil)
+  (if (not (and ownendp oppendp))
+    (progn
+      (setq vec (hy_ChaVec2d oppbndvtx ownbndvtx))
+      (setq hypsq (hy_Dot2d vec vec))
+      (if ownendp
+        (progn
+          (setq remvtxlst (list ownbndvtx))
+          (setq idxmax ownidx)
+        )
+        (progn
+          (if endp
+            (progn
+              (setq idxmin (1+ (fix owntick)))
+              (setq idxmax ownidx)
+            )
+            (progn
+              (setq idxmin ownidx)
+              (setq idxmax (fix owntick))
+              (if (= idxmax owntick)
+                (setq idxmax (1- idxmax))
+              )
+            )
+          )
+          (setq remvtxlst ownvtxlst)
+          (repeat idxmin
+            (setq remvtxlst (cdr remvtxlst))
+          )
+        )
+      )
+      (if oppendp
+        (progn
+          (setq oppidx (nth oppidxpos prvpath))
+          (setq oppwgt (nth (+ oppidxpos 2) prvpath))
+        )
+      )
+      (while (and remvtxlst (<= (caddr (car remvtxlst)) idxmax))
+        (setq vtx (car remvtxlst))
+        (setq pntA (list (car vtx) (cadr vtx)))
+        (if oppendp
+          (setq pntB opppnt)
+          (progn
+            (setq wgt (/ (hy_Dot2d vec (hy_ChaVec2d opppnt pntA)) hypsq))
+            (setq pntB (hy_HapVec2d pntA (hy_SclVec2d vec wgt)))
+          )
+        )
+        (if (not ownendp)
+          (setq bktidxlst (hy_GetBktIdxLst4VisiblePath pntA pntB mat bktbitarr 
+                                                       totstep matgiri hfbktgiri 
+                                                       tol (not oppp) nil
+                          )
+          )
+        )
+        (if (or ownendp
+                (and bktidxlst
+                     (hy_GetBktIdxLst4VisiblePath pntA pntB mat bktbitarr 
+                                                  totstep matgiri hfbktgiri 
+                                                  tol oppp bktidxlst
+                     )
+                )
+            )
+          (progn
+            (setq vecAB (hy_ChaVec2d pntB pntA))
+            (if oppp
+              (setq path (list oppidx (caddr vtx) oppwgt 0.0 pntB pntA
+                               (hy_Dot2d vecAB vecAB) bktidxlst
+                         )
+              )
+              (setq path (list (caddr vtx) oppidx 0.0 oppwgt pntA pntB
+                               (hy_Dot2d vecAB vecAB) bktidxlst
+                         )
+              )
+            )
+            (setq endpathlst (cons path endpathlst))
+          )
+        )
+        (setq remvtxlst (cdr remvtxlst))
+      )
+    )
+  )
+  (reverse endpathlst)
+);함수16 defun 종료
 
 ;-----------------------------------------------------
 ; 메인명령어설정
 ;-----------------------------------------------------
 (defun c:CPL (/ *error* osm blm dym cmd tol undop CPLss entGap entdatGap entEul entdatEul vtxlstGap
-              vtxlstEul closedpGap closedpEul dat70 polybit revpGap pntGap minhypsq
-              minidxEul i remvtxlstEul vtx nxtvtx vec hypsq wgt pntEul header footer xvlst yvlst
-              xvmin xvmax yvmin yvmax gijunxv gijunyv edgelstGap edgelstEul vtxlenGap vtxlenEul
-              xvgiri yvgiri matgiri sejb totstep bktgiri hfbktgiri bktbitarr mat bktcenyv haeng
-              haengvtxlstGap haengvtxlstEul haengedgelstGap haengedgelstEul yv1 yv2 j bktcenxv
-              bktvtxlstGap bktvtxlstEul bktedgelstGap bktedgelstEul xv1 xv2 vecinja bktpnt1 bktpnt2
-              det1 det2 bktbit bkt bktpatharrarr bktpathpairlst pathlstGap path pathidx pathlstEul
-              bktidx pathidxlst pathidxarr pathdatarr pathlstrec
-              remrempathlstEul noudvtxlst elevGap elevEul nowelev noudcons)
+               vtxlstEul closedpGap closedpEul dat70 polybit boardrec revpGap cvhdat pntGap minhypsq
+               minidxEul i remvtxlstEul vtx nxtvtx vec hypsq wgt pntEul header footer xvlst yvlst
+               xvmin xvmax yvmin yvmax xvgiri yvgiri gijunxv gijunyv edgelstGap edgelstEul vtxlenGap
+               vtxlenEul matgiri sejb totstep bktgiri hfbktgiri bktbitarr mat bktcenyv haeng
+               haengvtxlstGap haengvtxlstEul haengedgelstGap haengedgelstEul yv1 yv2 j bktcenxv
+               bktvtxlstGap bktvtxlstEul bktedgelstGap bktedgelstEul xv1 xv2 vecinja bktpnt1 bktpnt2
+               det1 det2 bktbit bkt bktpatharrarr bktpathpairlst pathlstGap cheotopptick prvopptick
+               cheotholdvtxlst holdvtxlst prvpath path nowopptick beforepath pathidx pathlstEul
+               bktidx pathidxlst pathidxarr pathdatarr orgpathlstGap orgpathlstEul sttvtxGap
+               sttvtxEul endvtxGap endvtxEul noudvtxlst elevGap elevEul nowelev noudcons)
   (vl-load-com)
   (princ "\n두 폴리선의 중심선 그리기 명령접수!")
   (setq osm (getvar "OSMODE"))
@@ -1010,7 +1442,7 @@
   (redraw entEul 3)
   (princ "\n과정01. 사용자로부터 폴리선 확보 완료") 
 
-  ; 과정02. 두 폴리선의 2D정점리스트 확보
+  ; 과정02. 두 폴리선의 2D정점리스트 확보 및 정규화
   (setq vtxlstGap (GetPolyVtx entdatGap))
   (setq vtxlstEul (GetPolyVtx entdatEul))
   (setq closedpGap nil)
@@ -1032,13 +1464,6 @@
       (setq closedpGap T)
     )
   )
-  (setq revpGap nil)
-  (if (and closedpGap (hy_CounterClockwisep vtxlstGap))
-    (progn
-      (setq vtxlstGap (reverse vtxlstGap))
-      (setq revpGap T)
-    )
-  )
   (setq dat70 (cdr (assoc 70 entdatEul)))
   (if (zerop (rem dat70 2))
     (if (BeSuitPnt (car vtxlstEul) (last vtxlstEul) tol)
@@ -1055,9 +1480,14 @@
       (setq closedpEul T)
     )
   )
-  (if (and closedpEul (hy_CounterClockwisep vtxlstEul))
-    (setq vtxlstEul (reverse vtxlstEul))
-  )
+  (setq boardrec (hy_NormalizeBoard vtxlstGap vtxlstEul closedpGap closedpEul))
+  (setq vtxlstGap (nth 0 boardrec))
+  (setq vtxlstEul (nth 1 boardrec))
+  (setq closedpGap (nth 2 boardrec))
+  (setq closedpEul (nth 3 boardrec))
+  (setq revpGap (nth 4 boardrec))
+  (setq cvhdat (nth 6 boardrec))
+  
   ; 폐합·폐합은 갑 시작점의 최근접 을 위치를 기준으로 을 정점열 회전
   (if (and closedpGap closedpEul)
     (progn
@@ -1125,6 +1555,8 @@
   (setq xvmax (apply 'max xvlst))
   (setq yvmin (apply 'min yvlst))
   (setq yvmax (apply 'max yvlst))
+  (setq xvgiri (- xvmax xvmin))
+  (setq yvgiri (- yvmax yvmin))
   (setq gijunxv (* 0.5 (+ xvmin xvmax)))
   (setq gijunyv (* 0.5 (+ yvmin yvmax)))
   (setq i -1)
@@ -1183,8 +1615,8 @@
   (while (< i totstep)
     (setq bktcenyv (* (+ i (* 0.5 (- 1 totstep))) bktgiri))
     (setq haeng nil)
-    (setq yvmin (- bktcenyv hfbktgiri))
-    (setq yvmax (+ bktcenyv hfbktgiri))
+    (setq yvmin (* (- (* 2 i) totstep) hfbktgiri))
+    (setq yvmax (* (- (* 2 (1+ i)) totstep) hfbktgiri))
     (setq haengvtxlstGap nil)
     (setq haengvtxlstEul nil)
     (setq haengedgelstGap nil)
@@ -1222,8 +1654,8 @@
     (setq j 0)
     (while (< j totstep)
       (setq bktcenxv (* (+ j (* 0.5 (- 1 totstep))) bktgiri))
-      (setq xvmin (- bktcenxv hfbktgiri))
-      (setq xvmax (+ bktcenxv hfbktgiri))
+      (setq xvmin (* (- (* 2 j) totstep) hfbktgiri))
+      (setq xvmax (* (- (* 2 (1+ j)) totstep) hfbktgiri))
       (setq bktvtxlstGap nil)
       (setq bktvtxlstEul nil)
       (setq bktedgelstGap nil)
@@ -1332,37 +1764,159 @@
   (princ (strcat "\n공간분할: " (itoa totstep) " x " (itoa totstep)))
   (princ "\n과정03. 두 폴리선의 연산용 자료구조 구축완료")
   
-  ; 과정04. 각 정점에서 상대폴리선에 닿는 최단경로 리스트화
+  ; 과정04. 양측 폴리선의 보간경로 확보
   (setq bktpatharrarr (vlax-make-safearray vlax-vbVariant (cons 0 (1- (* totstep totstep)))))
   (setq bktpathpairlst nil)
   (setq pathlstGap nil)
+  (setq cheotopptick nil)
+  (setq prvopptick nil)
+  (setq cheotholdvtxlst nil)
+  (setq holdvtxlst nil)
+  (setq prvpath nil)
   (foreach yoso vtxlstGap
     (setq path (hy_GetShortPath2VtxLst yoso mat bktbitarr totstep matgiri hfbktgiri tol nil))
     (if path
       (progn
+        (setq nowopptick (+ (cadr path) (nth 3 path)))
+        (cond
+          ((not prvopptick)
+           (progn
+             (setq cheotopptick nowopptick)
+             (if closedpGap
+               (setq cheotholdvtxlst holdvtxlst)
+             )
+          ))
+          ((= prvopptick nowopptick)
+           (foreach vtx (reverse holdvtxlst)
+             (setq beforepath (hy_GetBeforePath vtx path mat bktbitarr totstep matgiri hfbktgiri tol nil))
+             (if beforepath
+               (progn
+                 (setq pathlstGap (cons beforepath pathlstGap))
+                 (setq pathidx (1+ (car beforepath)))
+                 (foreach bktidx (nth 7 beforepath)
+                   (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
+                 )
+               )
+             )
+          ))
+        )
+        (setq holdvtxlst nil)
+        (setq prvopptick nowopptick)
+        (setq prvpath path)
         (setq pathlstGap (cons path pathlstGap))
         (setq pathidx (1+ (car path)))
         (foreach bktidx (nth 7 path)
           (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
         )
       )
+      (setq holdvtxlst (cons yoso holdvtxlst))
     )
   )
-  (setq pathlstGap (reverse pathlstGap))
+  (if (and closedpGap (= cheotopptick prvopptick))
+    (progn
+      (foreach vtx (reverse holdvtxlst)
+        (setq beforepath (hy_GetBeforePath vtx prvpath mat bktbitarr totstep matgiri hfbktgiri tol nil))
+        (if beforepath
+          (progn
+            (setq pathlstGap (cons beforepath pathlstGap))
+            (setq pathidx (1+ (car beforepath)))
+            (foreach bktidx (nth 7 beforepath)
+              (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
+            )
+          )
+        )
+      )
+      (setq pathlstGap (reverse pathlstGap))
+      (foreach vtx cheotholdvtxlst
+        (setq beforepath (hy_GetBeforePath vtx prvpath mat bktbitarr totstep matgiri hfbktgiri tol nil))
+        (if beforepath
+          (progn
+            (setq pathlstGap (cons beforepath pathlstGap))
+            (setq pathidx (1+ (car beforepath)))
+            (foreach bktidx (nth 7 beforepath)
+              (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
+            )
+          )
+        )
+      )
+    )
+    (setq pathlstGap (reverse pathlstGap))
+  )
   (setq pathlstEul nil)
+  (setq cheotopptick nil)
+  (setq prvopptick nil)
+  (setq cheotholdvtxlst nil)
+  (setq holdvtxlst nil)
+  (setq prvpath nil)
   (foreach yoso vtxlstEul
     (setq path (hy_GetShortPath2VtxLst yoso mat bktbitarr totstep matgiri hfbktgiri tol T))
     (if path
       (progn
+        (setq nowopptick (+ (car path) (nth 2 path)))
+        (cond
+          ((not prvopptick)
+           (progn
+             (setq cheotopptick nowopptick)
+             (if closedpEul
+               (setq cheotholdvtxlst holdvtxlst)
+             )
+          ))
+          ((= prvopptick nowopptick)
+           (foreach vtx (reverse holdvtxlst)
+             (setq beforepath (hy_GetBeforePath vtx path mat bktbitarr totstep matgiri hfbktgiri tol T))
+             (if beforepath
+               (progn
+                 (setq pathlstEul (cons beforepath pathlstEul))
+                 (setq pathidx (- (1+ (cadr beforepath))))
+                 (foreach bktidx (nth 7 beforepath)
+                   (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
+                 )
+               )
+             )
+          ))
+        )
+        (setq holdvtxlst nil)
+        (setq prvopptick nowopptick)
+        (setq prvpath path)
         (setq pathlstEul (cons path pathlstEul))
         (setq pathidx (- (1+ (cadr path))))
         (foreach bktidx (nth 7 path)
           (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
         )
       )
+      (setq holdvtxlst (cons yoso holdvtxlst))
     )
   )
-  (setq pathlstEul (reverse pathlstEul))
+  (if (and closedpEul (= cheotopptick prvopptick))
+    (progn
+      (foreach vtx (reverse holdvtxlst)
+        (setq beforepath (hy_GetBeforePath vtx prvpath mat bktbitarr totstep matgiri hfbktgiri tol T))
+        (if beforepath
+          (progn
+            (setq pathlstEul (cons beforepath pathlstEul))
+            (setq pathidx (- (1+ (cadr beforepath))))
+            (foreach bktidx (nth 7 beforepath)
+              (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
+            )
+          )
+        )
+      )
+      (setq pathlstEul (reverse pathlstEul))
+      (foreach vtx cheotholdvtxlst
+        (setq beforepath (hy_GetBeforePath vtx prvpath mat bktbitarr totstep matgiri hfbktgiri tol T))
+        (if beforepath
+          (progn
+            (setq pathlstEul (cons beforepath pathlstEul))
+            (setq pathidx (- (1+ (cadr beforepath))))
+            (foreach bktidx (nth 7 beforepath)
+              (setq bktpathpairlst (cons (list bktidx pathidx) bktpathpairlst))
+            )
+          )
+        )
+      )
+    )
+    (setq pathlstEul (reverse pathlstEul))
+  )
   (setq bktpathpairlst (vl-sort bktpathpairlst '(lambda (a b) (if (= (car a) (car b))
                                                                 (< (cadr a) (cadr b))
                                                                 (< (car a) (car b))
@@ -1407,18 +1961,40 @@
     (vlax-safearray-put-element pathdatarr pathidx 4 (+ (car yoso) (nth 2 yoso)))
     (vlax-safearray-put-element pathdatarr pathidx 5 (+ (cadr yoso) (nth 3 yoso)))
   )
-  (princ (strcat "\n첫번째 폴리선에서 그은 최단경로는 " (itoa (length pathlstGap)) "개, 두번째 폴리선에서 그은 최단경로는 " (itoa (length pathlstEul)) "개."))
-  (princ "\n과정04. 각 정점에서 상대폴리선에 닿는 최단경로 리스트화 완료") 
+
+  (princ (strcat "\n생성경로 수: 갑 " (itoa (length pathlstGap)) "개, 을 " (itoa (length pathlstEul)) "개"))
+  (princ "\n과정04. 양측 폴리선의 보간경로 확보 완료")
   
-  ; 과정05. 갑 기준 최단경로리스트의 병합
-  (setq pathlstrec (hy_MergeOppPathLst pathlstGap pathlstEul vtxlstGap vtxlstEul
-                                     closedpGap closedpEul bktpatharrarr pathdatarr nil
-                  )
+  ; 과정05. 갑 기준 보간경로의 병합 및 단부 보강
+  (setq orgpathlstGap pathlstGap)
+  (setq orgpathlstEul pathlstEul)
+  (setq pathlstGap (hy_MergeOppPathLst orgpathlstGap orgpathlstEul vtxlstGap vtxlstEul
+                                       closedpGap closedpEul bktpatharrarr pathdatarr 
+                                       nil
+                    )
   )
-  (setq pathlstGap (car pathlstrec))
-  (setq remrempathlstEul (cadr pathlstrec))
+  ; 단부 보간경로 보강
+  (if cvhdat
+    (progn
+      (setq sttvtxGap (nth (nth 0 cvhdat) vtxlstGap))
+      (setq sttvtxEul (nth (nth 1 cvhdat) vtxlstEul))
+      (setq endvtxGap (nth (nth 2 cvhdat) vtxlstGap))
+      (setq endvtxEul (nth (nth 3 cvhdat) vtxlstEul))
+      (setq pathlstGap (append (hy_GetDanbuPathLst (car pathlstGap) vtxlstGap
+                                                   sttvtxGap sttvtxEul mat bktbitarr
+                                                   totstep matgiri hfbktgiri tol nil nil
+                               )
+                               pathlstGap
+                               (hy_GetDanbuPathLst (last pathlstGap) vtxlstGap
+                                                   endvtxGap endvtxEul mat bktbitarr
+                                                   totstep matgiri hfbktgiri tol nil T
+                               )
+                       )
+      )
+    )
+  )
   (princ (strcat "\n이제, 경로는 " (itoa (length pathlstGap)) "개."))
-  (princ "\n과정05. 갑 기준 최단경로리스트의 병합 완료")
+  (princ "\n과정05. 갑 기준 보간경로의 병합 및 단부 보강 완료")
 
   ; 과정06. 병합된 경로의 중점을 연결하여 중심선 생성
   (setq noudvtxlst (mapcar '(lambda (x) (setq pntGap (nth 4 x))
